@@ -15,7 +15,6 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
-import java.util.ArrayList;
 
 /**
  * Draws views' BackdropFilters from Android 12 (API 31) through hardware RenderNodes and RenderEffects: each container holding a backdrop-filtered child or descendant records what it drew before that child into a RenderNode, runs the child's blur and color matrix RenderEffect over a padded region of it, and draws the result clipped to the child's rounded box before the child itself.
@@ -74,7 +73,7 @@ final class Backdrop {
         return null;
     }
 
-    /** Releases pooled RenderNodes held by state. */
+    /** Releases transient backdrop state held by state. */
     static void release(Object state) {
         if (Build.VERSION.SDK_INT >= 31 && state != null) {
             Api31.release(state);
@@ -113,48 +112,35 @@ final class Backdrop {
         static final class State {
             boolean drawing;
             Source inherited;
-            final ArrayList<RenderNode> segments = new ArrayList<>();
-            final ArrayList<RenderNode> blurs = new ArrayList<>();
             final Path tempPath = new Path();
             final Rect tempBounds = new Rect();
             final RectF tempRect = new RectF();
 
-            RenderNode segment(int index, int w, int h) {
-                while (segments.size() <= index) {
-                    RenderNode n = new RenderNode("nsgo-backdrop-seg");
-                    n.setClipToBounds(false);
-                    segments.add(n);
-                }
-                RenderNode n = segments.get(index);
+            // Each draw pass records into fresh RenderNodes rather than pooling
+            // across frames: an un-invalidated descendant keeps a cached
+            // hardware RenderNode referencing the accumulated segment it
+            // inherited on an earlier frame. Reusing a pooled RenderNode at a
+            // shifted slot (e.g. when this container redraws alone with
+            // inherited == null or after a sibling changes visibility) would
+            // record that descendant into a RenderNode it already draws,
+            // creating a RenderNode cycle that overflows HWUI's RenderThread
+            // stack; discarding pooled nodes would blank the cached backdrop.
+            static RenderNode newSegment(int w, int h) {
+                RenderNode n = new RenderNode("nsgo-backdrop-seg");
                 n.setPosition(0, 0, w, h);
                 n.setClipToBounds(false);
                 return n;
             }
 
-            RenderNode blur(int index, int w, int h) {
-                while (blurs.size() <= index) {
-                    RenderNode n = new RenderNode("nsgo-backdrop-blur");
-                    n.setClipToBounds(true);
-                    blurs.add(n);
-                }
-                RenderNode n = blurs.get(index);
+            static RenderNode newBlur(int w, int h) {
+                RenderNode n = new RenderNode("nsgo-backdrop-blur");
                 n.setPosition(0, 0, w, h);
                 n.setClipToBounds(true);
                 return n;
             }
 
-            void trim(int usedSegs, int usedBlurs) {
-                for (int i = segments.size() - 1; i >= usedSegs; i--) {
-                    segments.remove(i).discardDisplayList();
-                }
-                for (int i = blurs.size() - 1; i >= usedBlurs; i--) {
-                    blurs.remove(i).discardDisplayList();
-                }
-            }
-
             void release() {
                 inherited = null;
-                trim(0, 0);
             }
         }
 
@@ -179,7 +165,6 @@ final class Backdrop {
             Source inherited = state.inherited;
             Drawable bg = container.getBackground();
             if (bg == null) {
-                state.trim(0, 0);
                 return inherited != null ? forward(inherited, child) : null;
             }
             int w = container.getWidth(), h = container.getHeight();
@@ -197,7 +182,7 @@ final class Backdrop {
                 }
                 accumBounds.set(mapped);
             }
-            RenderNode seg = state.segment(0, w, h);
+            RenderNode seg = State.newSegment(w, h);
             RecordingCanvas rc = seg.beginRecording();
             if (inherited != null) {
                 rc.save();
@@ -207,7 +192,6 @@ final class Backdrop {
             }
             drawBackground(container, rc);
             seg.endRecording();
-            state.trim(1, 0);
             return forward(new Source(seg, new Matrix(), accumBounds), child);
         }
 
@@ -272,10 +256,9 @@ final class Backdrop {
                     accumBounds.set(mapped);
                 }
 
-                int segIdx = 0, blurIdx = 0;
                 long drawingTime = container.getDrawingTime();
                 RenderNode accumulated = null;
-                RenderNode openSeg = state.segment(segIdx++, w, h);
+                RenderNode openSeg = State.newSegment(w, h);
                 RecordingCanvas rc = openSeg.beginRecording();
                 drawBackground(container, rc);
                 rc.enableZ();
@@ -305,7 +288,7 @@ final class Backdrop {
                     if (accumulated == null && inherited == null) {
                         accumulated = openSeg;
                     } else {
-                        RenderNode combined = state.segment(segIdx++, w, h);
+                        RenderNode combined = State.newSegment(w, h);
                         RecordingCanvas cc = combined.beginRecording();
                         if (accumulated != null) {
                             cc.drawRenderNode(accumulated);
@@ -345,7 +328,7 @@ final class Backdrop {
                                 int bw = src[2] - src[0], bh = src[3] - src[1];
                                 RenderEffect effect = createEffect(spec.blur, spec.colorMatrix);
                                 if (effect != null) {
-                                    childBlur = state.blur(blurIdx++, bw, bh);
+                                    childBlur = State.newBlur(bw, bh);
                                     childBlur.setAlpha(child.getAlpha());
                                     childBlur.setRenderEffect(effect);
                                     RecordingCanvas bc = childBlur.beginRecording();
@@ -371,7 +354,7 @@ final class Backdrop {
                             if ((csx | csy) != 0) toChildContent.postTranslate(csx, csy);
                             RenderNode forChild = accumulated;
                             if (childBlur != null) {
-                                RenderNode withBlur = state.segment(segIdx++, w, h);
+                                RenderNode withBlur = State.newSegment(w, h);
                                 RecordingCanvas wbc = withBlur.beginRecording();
                                 wbc.drawRenderNode(accumulated);
                                 drawClippedBlur(wbc, child, host.backdropBox(child),
@@ -386,7 +369,7 @@ final class Backdrop {
 
                     // Draw child's backdrop + child; if more backdrop children follow, keep recording.
                     if (oi < lastNeed) {
-                        RenderNode childSeg = state.segment(segIdx++, w, h);
+                        RenderNode childSeg = State.newSegment(w, h);
                         RecordingCanvas cs = childSeg.beginRecording();
                         if (childBlur != null) {
                             drawClippedBlur(cs, child, host.backdropBox(child),
@@ -403,14 +386,14 @@ final class Backdrop {
                         childSeg.endRecording();
                         canvas.drawRenderNode(childSeg);
 
-                        RenderNode combined = state.segment(segIdx++, w, h);
+                        RenderNode combined = State.newSegment(w, h);
                         RecordingCanvas cc = combined.beginRecording();
                         cc.drawRenderNode(accumulated);
                         cc.drawRenderNode(childSeg);
                         combined.endRecording();
                         accumulated = combined;
 
-                        openSeg = state.segment(segIdx++, w, h);
+                        openSeg = State.newSegment(w, h);
                         rc = openSeg.beginRecording();
                         rc.enableZ();
                     } else {
@@ -436,7 +419,6 @@ final class Backdrop {
                     openSeg.endRecording();
                     canvas.drawRenderNode(openSeg);
                 }
-                state.trim(segIdx, blurIdx);
                 cb.superOnDrawForeground(canvas);
             } finally {
                 state.drawing = false;
