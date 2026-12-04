@@ -2,6 +2,7 @@ package android
 
 import (
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -134,5 +135,38 @@ func TestBackdropMathJava(t *testing.T) {
 	}
 	if got := strings.Split(strings.TrimSpace(string(out)), "\n"); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("Java read\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestBackdropDrawContainerAcyclic runs Backdrop.java on the JVM across redraws
+// where a container re-records while a backdrop-holding descendant retains its
+// cached RenderNode, verifying the resulting RenderNode graph stays acyclic and
+// keeps referenced display lists intact.
+func TestBackdropDrawContainerAcyclic(t *testing.T) {
+	javac, java := androidJDK(t)
+	classes := t.TempDir()
+	args := []string{
+		"-d", classes,
+		filepath.Join("java", "dev", "oneo", "nsgo", "Protocol.java"),
+		filepath.Join("java", "dev", "oneo", "nsgo", "BackdropMath.java"),
+		filepath.Join("java", "dev", "oneo", "nsgo", "Backdrop.java"),
+	}
+	if err := filepath.WalkDir(filepath.Join("testdata", "backdrop"), func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && strings.HasSuffix(path, ".java") {
+			args = append(args, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(t.Context(), javac, args...).CombinedOutput(); err != nil {
+		t.Fatalf("javac: %v\n%s", err, out)
+	}
+	out, err := exec.CommandContext(t.Context(), java, "-cp", classes, "dev.oneo.nsgo.BackdropCycleCheck").CombinedOutput()
+	if err != nil {
+		t.Fatalf("java: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "ok" {
+		t.Fatalf("BackdropCycleCheck output = %q, want %q", got, "ok")
 	}
 }
