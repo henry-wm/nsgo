@@ -41,7 +41,7 @@ What NSH added between 0.4.0 and 0.5.0 that NSGo has not, in the order to build 
 
 ## Now Playing
 
-The [core contract](architecture/services.md#now-playing) starts on macOS ([#1084](https://github.com/nsgo-dev/nsgo/issues/1084)). The remaining implementations are Windows through SMTC, Linux through MPRIS, iOS through MediaPlayer and a playback audio session, Android through a MediaSession and media playback service, and the web through Media Session. Each needs its own end-to-end test of publication, commands and clearing.
+The [core contract](architecture/services.md#now-playing) starts on macOS ([#1084](https://github.com/nsgo-dev/nsgo/issues/1084)). Android publishes metadata, artwork and transport commands through `MediaSession` (`NowPlaying.java`, `internal/platform/android/nowplaying.go`), pending runtime rebuild, emulator/device end-to-end verification and a decision on foreground media playback service support. The remaining implementations are Windows through SMTC, Linux through MPRIS, iOS through MediaPlayer and a playback audio session, and the web through Media Session. Each needs its own end-to-end test of publication, commands and clearing.
 
 ## Remote push
 

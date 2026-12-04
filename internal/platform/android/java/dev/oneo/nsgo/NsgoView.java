@@ -155,6 +155,8 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     private final NsgoView primary;
     // The first view owns the engine's sounds and players, including its overlays'.
     private Audio audio;
+    // The first view owns the app's MediaSession for Now Playing.
+    private NowPlaying nowPlaying;
     /** The surface this view shows, 0 for the first view's, else an overlay's (driver.SurfaceOverlay). */
     private final int surface;
     final CanvasImages<CanvasNode.Picture> canvasImages = new CanvasImages<>(this::requestCanvasImage, p -> p.bitmap.recycle(), ui::post);
@@ -1251,6 +1253,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
      */
     private void release() {
         if (audio != null) { audio.close(); audio = null; }
+        if (nowPlaying != null) { nowPlaying.release(); nowPlaying = null; }
         AuthSession.dispose(this);
         hardwareKeys.cancel();
         measuring = false;
@@ -1619,6 +1622,15 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             case Protocol.EXT_AUDIO_OUTPUT:
                 audioOutputs.message(message);
                 break;
+            case Protocol.EXT_NOW_PLAYING: {
+                byte[] copy = Arrays.copyOfRange(payload, 1, payload.length);
+                ui.post(() -> {
+                    if (hostStopped) return;
+                    if (nowPlaying == null) nowPlaying = new NowPlaying(getContext(), ui, decoder, this::write);
+                    nowPlaying.handle(copy);
+                });
+                break;
+            }
             default:
                 Log.w(TAG, "unknown extended message " + kind);
         }
@@ -1780,8 +1792,8 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             Protocol.writeString(d, first.openedURL);
             // The third capability byte's bits are all taken: a fourth ends the environment, where readEnvironment reads it only if a runtime wrote it. Its bits: Protocol.CAP_EXTENDED_SENSORS, Protocol.CAP_AUTH_SESSION, Protocol.CAP_VIDEO_PIP, Protocol.CAP_CAPTURE, Protocol.CAP_FOLDER_HANDLES, Protocol.CAP_FOLDER_PERSIST, Protocol.CAP_FETCH_NO_REDIRECT and Protocol.CAP_DATA_SYNC.
             d.writeByte(Protocol.CAP_EXTENDED_SENSORS | Protocol.CAP_AUTH_SESSION | Protocol.CAP_VIDEO_PIP | Protocol.CAP_CAPTURE | Protocol.CAP_FOLDER_HANDLES | Protocol.CAP_FOLDER_PERSIST | Protocol.CAP_FETCH_NO_REDIRECT | Protocol.CAP_DATA_SYNC);
-            // The fourth's bits are all taken too: a fifth ends the environment. Its bits: Protocol.CAP_WEB_SNAPSHOT and Protocol.CAP_WEB_SUBRESOURCES.
-            d.writeByte(Protocol.CAP_WEB_SNAPSHOT | Protocol.CAP_WEB_SUBRESOURCES);
+            // The fourth's bits are all taken too: a fifth ends the environment. Its bits: Protocol.CAP_WEB_SNAPSHOT, Protocol.CAP_WEB_SUBRESOURCES and Protocol.CAP_NOW_PLAYING.
+            d.writeByte(Protocol.CAP_WEB_SNAPSHOT | Protocol.CAP_WEB_SUBRESOURCES | Protocol.CAP_NOW_PLAYING);
         } catch (IOException impossible) {
             throw new AssertionError(impossible);
         }

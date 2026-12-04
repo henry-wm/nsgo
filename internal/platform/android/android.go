@@ -152,6 +152,8 @@ const (
 	msgCaptureReply = 39
 	// msgDataSyncReport is what the runtime's DataSyncService reports for mobile.StartDataSync, JSON (driver.ReportDataSync).
 	msgDataSyncReport = 43
+	// msgNowPlayingCommand is a media transport command from NowPlaying's MediaSession: revision, MediaCommandKind byte and seek position in ms.
+	msgNowPlayingCommand = 44
 )
 
 // Extended Go-to-Java message kinds, the sub-kind byte of a msgExtended message, kept in sync with Protocol.java's EXT_* constants (TestJavaExtendedKindsMatchGo). Each is extName = n, with n from 1 up: 0 is never a kind, so a msgExtended message whose sub-kind was left out is refused rather than read as one.
@@ -178,6 +180,8 @@ const (
 	extCloudStorage = 14
 	// extDataSync carries a process-wide dataSync foreground service command as JSON, which NsgoEngine hands to DataSyncService, answered by msgDataSyncReport.
 	extDataSync = 15
+	// extNowPlaying publishes or clears Now Playing metadata, artwork and supported commands (nowplaying.go, NowPlaying.java).
+	extNowPlaying = 16
 	// extDownload carries a process-wide background download command as JSON, which NsgoEngine hands to BackgroundDownloadService.
 	extDownload = 5
 	// extGPUFrame submits an off-commit 3D GPU frame to GpuView.java, gpu.go's encoding.
@@ -247,6 +251,9 @@ type surface struct {
 	fetchNoRedirect atomic.Bool
 	// dataSync is set once the runtime's environment says it reads extDataSync and runs DataSyncService (capDataSync).
 	dataSync atomic.Bool
+	// nowPlayingCap is set once the runtime's environment says it reads extNowPlaying (capNowPlaying).
+	nowPlayingCap atomic.Bool
+	nowPlaying    nowPlayingState
 	// perf measures the surface when an app or test asks (-fps).
 	perf *performance
 
@@ -453,6 +460,7 @@ func (s *surface) serve(app engine.App, opts Options, test *testOpen) {
 			if cr := canvasReqs.Load(); cr != nil {
 				cr.closeAll(&s.canvasRequests)
 			}
+			s.closeNowPlaying()
 			s.audioFiles.close()
 			if nh := natives.Load(); nh != nil {
 				nh.closeAll(s)
@@ -594,6 +602,7 @@ func (s *surface) serve(app engine.App, opts Options, test *testOpen) {
 			s.folderPersist.Store(fourth&capFolderPersist != 0)
 			s.fetchNoRedirect.Store(fourth&capFetchNoRedirect != 0)
 			s.dataSync.Store(fourth&capDataSync != 0)
+			s.nowPlayingCap.Store(env.NowPlaying)
 			// The bulk hello waits for the first environment, which says whether the runtime reads extended messages: one that does not keeps both sides on complete messages (errNoExtendedMessages).
 			if s.extendedMessages.Load() && s.bulkHello.CompareAndSwap(false, true) {
 				_ = s.sendExtended(extBulk, func(*writer) {})
@@ -673,6 +682,8 @@ func (s *surface) serve(app engine.App, opts Options, test *testOpen) {
 			driver.ReportCloudStorage(slices.Clone(payload))
 		case msgDataSyncReport:
 			driver.ReportDataSync(slices.Clone(payload))
+		case msgNowPlayingCommand:
+			s.nowPlayingCommand(&r)
 		case msgDNS:
 			servers := make([]string, r.u32())
 			for i := range servers {
@@ -1268,6 +1279,7 @@ func (s *surface) mount(v *treeView, b *driver.MountBatch) {
 			it.Kind == driver.ItemOpenDirectory || it.Kind == driver.ItemReleaseDirectory ||
 			it.Kind == driver.ItemRenderDrawing ||
 			it.Kind == driver.ItemDiskSpace || it.Kind == driver.ItemDiscovery ||
+			it.Kind == driver.ItemNowPlaying ||
 			it.Kind == driver.ItemPermission && it.Permission.Name == driver.PermissionLocalNetwork
 	}
 	if slices.ContainsFunc(b.Items, outsideBatch) {
@@ -1285,6 +1297,8 @@ func (s *surface) mount(v *treeView, b *driver.MountBatch) {
 				s.diskSpace(v.id, it.Count, it.Value)
 			case driver.ItemDiscovery:
 				s.discovery(v.id, it.Count, it.Discovery)
+			case driver.ItemNowPlaying:
+				s.setNowPlaying(it.Count, it.NowPlaying)
 			case driver.ItemPermission:
 				driver.AnswerPermission(it.Count, *it.Permission, func(string) int { return driver.PermissionNotGated }, func(ev driver.Event) { s.dispatchTo(v.id, ev) })
 			}

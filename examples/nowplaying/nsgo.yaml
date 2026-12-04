@@ -1,0 +1,5 @@
+name: NowPlaying
+id: dev.example.nsgo.nowplaying
+version: 0.1.0
+android:
+  permissions: [POST_NOTIFICATIONS]

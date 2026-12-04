@@ -163,6 +163,8 @@ final class Protocol {
                 return true;
             case EXT_DATA_SYNC:
                 return true;
+            case EXT_NOW_PLAYING:
+                return true;
             default:
                 return false;
         }
@@ -263,6 +265,10 @@ final class Protocol {
     static final int EXT_CLOUD_STORAGE = 14;
     /** Process-wide dataSync foreground service command: JSON (DataSyncService), answered by DATA_SYNC_REPORT. */
     static final int EXT_DATA_SYNC = 15;
+    /** Publishes or clears Now Playing metadata, artwork and supported commands (NowPlaying, nowplaying.go). */
+    static final int EXT_NOW_PLAYING = 16;
+    /** The environment's fifth capability byte's bit for a runtime that reads EXT_NOW_PLAYING and publishes through a MediaSession (capNowPlaying in protocol.go). */
+    static final int CAP_NOW_PLAYING = 4;
     static final int CAP_PLAY_UPDATES = 128;
     /** The environment's third capability byte's bit for a device that plays timed vibration patterns (capHapticPatterns in protocol.go). */
     static final int CAP_HAPTIC_PATTERNS = 16;
@@ -366,6 +372,24 @@ final class Protocol {
     static final int CLOUD_STORAGE_REPORT = 32;
     /** What DataSyncService reports for mobile.StartDataSync: JSON (DataSyncService). */
     static final int DATA_SYNC_REPORT = 43;
+    /** A media command from NowPlaying's MediaSession: revision, MediaCommandKind byte and seek position in ms. */
+    static final int NOW_PLAYING_COMMAND = 44;
+
+    // What EXT_NOW_PLAYING asks, as nowplaying.go has them.
+    static final int NOW_PLAYING_CLEAR = 0;
+    static final int NOW_PLAYING_PUBLISH = 1;
+    static final int NOW_PLAYING_ARTWORK = 2;
+
+    // Media command kinds, as driver.MediaCommandKind.
+    static final int MEDIA_PLAY = 1;
+    static final int MEDIA_PAUSE = 2;
+    static final int MEDIA_TOGGLE_PLAY_PAUSE = 3;
+    static final int MEDIA_STOP = 4;
+    static final int MEDIA_NEXT = 5;
+    static final int MEDIA_PREVIOUS = 6;
+    static final int MEDIA_SEEK = 7;
+    static final int MEDIA_SKIP_FORWARD = 8;
+    static final int MEDIA_SKIP_BACKWARD = 9;
 
     // TEXT_REQUEST carries a request ID and one of these operations.
     static final int TEXT_PREPARE = 1;
