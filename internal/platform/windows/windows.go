@@ -448,6 +448,7 @@ type window struct {
 	skipSysChar  bool
 	engine       *engine.Engine
 	audio        *windowAudio
+	nowPlaying   *windowNowPlaying
 	batches      queue.Batches
 	// applying is set while batches are applied; resized is the commit
 	// at a size resize stopped waiting for, until it lands.
@@ -863,6 +864,7 @@ func (w *window) serveMessages() {
 	serveLoop(func() bool {
 		r, _, _ := getMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			w.clearNowPlaying()
 			w.closeAudio()
 			unwatchFrontmost()
 			stopWinSparkle()
@@ -1549,6 +1551,9 @@ func (w *window) apply(b *driver.MountBatch) {
 			continue
 		case driver.ItemSpeak:
 			w.speak(it.Count, *it.Speak)
+			continue
+		case driver.ItemNowPlaying:
+			w.setNowPlaying(it.Count, it.NowPlaying)
 			continue
 		case driver.ItemWebCookies:
 			if wh := webViews.Load(); wh != nil {
@@ -3433,6 +3438,7 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		w.closeCustomCursors()
 		w.stopPower()
 		w.releasePointer(false)
+		w.clearNowPlaying()
 		w.closeAudio()
 		w.freeMenuBitmaps()
 		if ch := canvases.Load(); ch != nil {
