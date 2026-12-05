@@ -534,6 +534,10 @@ final class TestAgent {
                 else view.setBackgroundVideoPlaybackEnabled(enabled);
                 break;
             }
+            case "background-audio-playback": {
+                view.setBackgroundAudioPlaybackEnabled(op.getBoolean("enabled"));
+                break;
+            }
             case "view-visibility":
                 view.setVisibility(op.getBoolean("visible") ? View.VISIBLE : View.INVISIBLE);
                 break;

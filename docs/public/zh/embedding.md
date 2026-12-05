@@ -107,6 +107,7 @@ engine.destroy();
 ```
 
 - `setBackgroundVideoPlaybackEnabled(true)` 配合你自己的 `mediaPlayback` 服务，让 `core.Video` 在后台继续播放。
+- `setBackgroundAudioPlaybackEnabled(true)` 让 `audio.Player` 脱离窗口后仍可开始和继续播放。由你的 `mediaPlayback` 服务保留同一个视图和引擎。显式调用 `detachFromEngine` 会暂停播放器。
 - 要检查 Google Play 更新，添加 `com.google.android.play:app-update:2.1.0` 并保留它的类（[规则](https://github.com/nsgo-dev/nsgo/blob/main/internal/platform/android/runtime/play-review.pro)）。
 - 要使用登录会话，在 Activity 上声明回调 scheme，并把它的链接转发给 `view.openLink`。
 

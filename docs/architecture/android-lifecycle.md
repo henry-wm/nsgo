@@ -92,6 +92,8 @@ An embedding app places the engine in an `Application` or a foreground service, 
 
 An embedding host that retains its engine and view for media playback can opt in with `NsgoView.setBackgroundVideoPlaybackEnabled(true)`. Hiding the view skips the video's visibility pause. Removing it from its Android window keeps the surface attached to the Go engine, so the native tree continues to take commits and deliver node events. The player drops its texture surface when Android destroys it and keeps its audio track. A UI-thread handler polls progress independently of a window. Explicit `detachFromEngine` still releases the native tree, and the player is released when its node or engine ends.
 
+The host can also enable `NsgoView.setBackgroundAudioPlaybackEnabled(true)` for `audio.Player`. The same surface keeps receiving player commands and events while the view is out of its window, so an end callback can start a new source. Turning off the opt-in while hidden pauses those players. Explicit `detachFromEngine` still pauses them, and destroying the engine releases them. The embedding host supplies the media playback foreground service and retains the view and engine.
+
 The planned runtime will let two Activities attach different surface IDs to the same engine. Their trees share Go signals and storage but have independent size, focus, insets, navigation and embedded native children. If an app needs two Activities to show one logical tree, it chooses one surface and hands the other Activity a new view attached to that surface; the engine never guesses which Activity is current.
 
 ## Delivery stages
