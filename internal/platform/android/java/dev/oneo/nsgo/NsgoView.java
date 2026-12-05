@@ -243,6 +243,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     private boolean attached;
     private boolean attachmentWanted = true;
     private boolean backgroundVideoPlayback;
+    private boolean backgroundAudioPlayback;
     private final ViewAttachment attachment = new ViewAttachment();
     private boolean clearingNativeTree;
     /** Whether a service or overlay keeps the app running off screen after its activity ends, and whether the app quit, which keeps nothing. */
@@ -792,13 +793,13 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     public void onVisibilityAggregated(boolean visible) {
         super.onVisibilityAggregated(visible);
         if (!visible) {
-            pauseAudio();
+            if (!backgroundAudioPlayback) pauseAudio();
             pauseHiddenVideos();
         }
     }
 
     /**
-     * Allows core.Video players to keep playing when this view is hidden. A host-owned engine also keeps this view's native tree mounted when it leaves its Android window, so playback, callbacks and updates continue on the same view. Audio players and sounds still pause while the view is hidden or out of its window.
+     * Allows core.Video players to keep playing when this view is hidden. A host-owned engine also keeps this view's native tree mounted when it leaves its Android window, so playback, callbacks and updates continue on the same view. This does not change the visibility policy of audio.Player.
      *
      * The host owns the mediaPlayback foreground service and retains the view and engine. The view keeps its Activity as its context, so the host calls detachFromEngine or engine.destroy from that Activity's onDestroy. Explicit detachFromEngine (or stop) still releases the tree. Turning this off also releases the tree if the host-owned view is outside its window; call attachToEngine again when putting the view back. Defaults to false. Call on the UI thread.
      */
@@ -807,8 +808,25 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         backgroundVideoPlayback = enabled;
         if (!enabled && !isVisibleInWindow()) {
             pauseHiddenVideos();
-            if (primary == null && !ownsEngine && attached && !isAttachedToWindow()) detachFromEngine();
+            detachHiddenHost();
         }
+    }
+
+    /**
+     * Allows long audio players (audio.Player) to start and continue playing while this view is hidden or out of its window. The embedding host must retain the engine and view in its own media playback foreground service and call this on the UI thread. Defaults to false. Explicit detachFromEngine still pauses the players, and destroying the engine releases them.
+     */
+    public void setBackgroundAudioPlaybackEnabled(boolean enabled) {
+        if (backgroundAudioPlayback == enabled) return;
+        backgroundAudioPlayback = enabled;
+        if (!enabled && !isVisibleInWindow()) {
+            pauseAudio();
+            detachHiddenHost();
+        }
+    }
+
+    private void detachHiddenHost() {
+        if (primary == null && !ownsEngine && attached && !isAttachedToWindow()
+                && !backgroundAudioPlayback && !backgroundVideoPlayback) detachFromEngine();
     }
 
     private final VideoPictureInPicture videoPictureInPicture = new VideoPictureInPicture(this);
@@ -846,7 +864,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     @Override
     protected void onDetachedFromWindow() {
         hardwareKeys.cancel();
-        pauseAudio();
+        if (!backgroundAudioPlayback) pauseAudio();
         hapticPatterns.stop();
         getViewTreeObserver().removeOnPreDrawListener(drawEffects);
         for (ShaderEffect effect : effects) effect.detach();
@@ -877,7 +895,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         removeCallbacks(hoverRefresh);
         hoverRefreshPending = false;
         mouse.reset();
-        if (!ownsEngine && primary == null && !backgroundVideoPlayback) detachFromEngine();
+        detachHiddenHost();
         super.onDetachedFromWindow();
     }
 
@@ -900,7 +918,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     }
 
     /**
-     * Releases this view's native children and returns back to the system while its Go graph and process commands continue; the engine keeps answering text requests. Reattaching the same view reconstructs its current graph; queued view deltas from the old attachment are dropped. The engine still retains the view and its context until the process ends. A host-owned view detaches itself as it leaves its window unless background video playback is enabled.
+     * Releases this view's native children and returns back to the system while its Go graph and process commands continue; the engine keeps answering text requests. Reattaching the same view reconstructs its current graph; queued view deltas from the old attachment are dropped. The engine still retains the view and its context until the process ends. A host-owned view detaches itself as it leaves its window unless background audio or video playback is enabled.
      */
     public void detachFromEngine() {
         attachmentWanted = false;
@@ -4280,7 +4298,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             case Protocol.ITEM_AUDIO: {
                 NsgoView first = primary == null ? this : primary;
                 if (first.audio == null) first.audio = new Audio(first.getContext(), first::write);
-                first.audio.command(surface, isVisibleInWindow(), in);
+                first.audio.command(surface, isVisibleInWindow() || (attached && backgroundAudioPlayback), in);
                 break;
             }
             case Protocol.ITEM_AUTH_SESSION: {

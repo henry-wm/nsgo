@@ -84,8 +84,8 @@ final class AudioPlayer {
         prepare();
     }
 
-    void play(boolean visible) {
-        if (!visible) {
+    void play(boolean playbackAllowed) {
+        if (!playbackAllowed) {
             if (wanted || playing) pause();
             else report(Audio.PAUSED, false);
             return;
