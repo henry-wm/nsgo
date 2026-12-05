@@ -448,6 +448,7 @@ type window struct {
 	skipSysChar  bool
 	engine       *engine.Engine
 	audio        *windowAudio
+	nowPlaying   *windowNowPlaying
 	batches      queue.Batches
 	// applying is set while batches are applied; resized is the commit
 	// at a size resize stopped waiting for, until it lands.
@@ -863,6 +864,9 @@ func (w *window) serveMessages() {
 	serveLoop(func() bool {
 		r, _, _ := getMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			if fn, ok := winNowPlayingClear.Get(); ok {
+				fn(w)
+			}
 			w.closeAudio()
 			unwatchFrontmost()
 			stopWinSparkle()
@@ -1555,6 +1559,11 @@ func (w *window) apply(b *driver.MountBatch) {
 		case driver.ItemSpeak:
 			if fn, ok := winSpeaks.Get(); ok {
 				fn(w, it.Count, *it.Speak())
+			}
+			continue
+		case driver.ItemNowPlaying:
+			if fn, ok := winNowPlayings.Get(); ok {
+				fn(w, it.Count, it.NowPlaying())
 			}
 			continue
 		case driver.ItemWebCookies:
@@ -3447,6 +3456,9 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		w.stopPower()
 		if fn, ok := winPointerRelease.Get(); ok {
 			fn(w, false)
+		}
+		if fn, ok := winNowPlayingClear.Get(); ok {
+			fn(w)
 		}
 		if fn, ok := winAudioClose.Get(); ok {
 			fn(w)

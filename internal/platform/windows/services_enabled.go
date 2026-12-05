@@ -26,6 +26,8 @@ var (
 	winClipboardImages   driver.Service[func(*window, []byte)]
 	winAudios            driver.Service[func(*window, uint32, *driver.AudioRequest)]
 	winAudioClose        driver.Service[func(*window)]
+	winNowPlayings       driver.Service[func(*window, uint32, *driver.NowPlayingUpdate)]
+	winNowPlayingClear   driver.Service[func(*window)]
 	winPermissions       driver.Service[func(*window, uint32, driver.PermissionRequest)]
 	winPermissionClose   driver.Service[func(*window)]
 	winSensors           driver.Service[func(*window, *driver.MountItem)]
@@ -99,6 +101,12 @@ func (*window) EnableClipboardImages() { winClipboardImages.Enable((*window).set
 func (*window) EnableAudio() {
 	winAudios.Enable((*window).audioCommand)
 	winAudioClose.Enable((*window).closeAudio)
+}
+
+// EnableNowPlaying implements driver.NowPlayingEnabler.
+func (*window) EnableNowPlaying() {
+	winNowPlayings.Enable((*window).setNowPlaying)
+	winNowPlayingClear.Enable((*window).clearNowPlaying)
 }
 
 // EnablePermissions implements driver.PermissionEnabler.
