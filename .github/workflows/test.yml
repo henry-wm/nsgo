@@ -1136,6 +1136,8 @@ jobs:
         run: go tool nsgo test -run '^TestOwnedWindowsFollowVisibility$' ./internal/platform/windows -- -count=1
       - name: Test Windows audio
         run: go tool nsgo test -trace -run '^TestWindowsAudio' ./internal/platform/windows
+      - name: Test Windows Now Playing
+        run: go tool nsgo test -run '^TestWindowsPublishesAndClearsNowPlaying$' ./internal/platform/windows
       - name: Test Windows menu visibility after Alt shortcuts
         run: go tool nsgo test -run '^TestConsumedAltChordKeepsMenusClosed$' ./internal/platform/windows
       - name: Test menu yield with a focused WebView2 page

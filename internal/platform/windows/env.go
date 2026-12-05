@@ -120,6 +120,7 @@ func (w *window) environment() driver.Environment {
 		Gamepads:              true,
 		Audio:                 audioAvailable(),
 		AudioPlaybackControls: audioAvailable(),
+		NowPlaying:            smtcAvailable(),
 		FrontmostApp:          frontmostApp(),
 		GPU:                   gpuAvailable(),
 		DiscoverServices:      dnsAvailable(),
