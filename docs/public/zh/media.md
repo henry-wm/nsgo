@@ -26,6 +26,10 @@ audio.LoadSound(cx, audio.Source{URI: "asset:sounds/click.wav"}, func(click *aud
 - Apple 平台、Windows、Android 和 Web 能播放 WAV、AAC 和 MP3；Linux 使用 GStreamer。`cx.Env().CanPlayAudio()` 说明能否播放。
 - 浏览器要等用户按下某处后才能出声：先加载，再在按下时播放。
 
+### 带鉴权或可寻址的音源
+
+原生平台可用 `github.com/nsgo-dev/nsgo/audio/stream` 的 `stream.Open`，把返回的 `Input.Source` 传给 `audio.NewPlayer`。传入带 `Headers` 的 HTTP `URI`，或提供每次请求都新打开可寻址读取器的 `OpenReader`。使用读取器时，让 `Name` 带上音频扩展名，并让读取操作响应上下文取消。播放器关闭后关闭输入，也可取消其上下文。Android 需启用 `android.loopback_cleartext: true`。
+
 ## 循环播放
 
 `audio.Voice.Loop` 让音效循环。带前奏的音乐，设置 `audio.PlayerOptions.LoopStart` 并调用 `SetLoop(true)`：之后每一遍从那里开始。大多数平台无缝循环。
