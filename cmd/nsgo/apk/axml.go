@@ -58,6 +58,8 @@ type Manifest struct {
 	Recording bool
 	// BackgroundDownloads declares the runtime's dataSync transfer service.
 	BackgroundDownloads bool
+	// BackgroundAudio declares the standalone runtime's mediaPlayback service.
+	BackgroundAudio bool
 	// DataSync declares the runtime's generic dataSync foreground service (mobile.StartDataSync) and its permissions.
 	DataSync bool
 	// Motion declares the finite shortService for explicit background motion.
@@ -196,6 +198,7 @@ var foregroundServiceTypes = map[string]uint32{
 // The runtime's foreground services: RecordingService is the one microphone.RecordWAV records in (Manifest.Recording), of the microphone type, DataSyncService is the generic dataSync foreground service mobile.StartDataSync runs in (Manifest.DataSync), OverlayService the one overlays over other apps take (Manifest.Overlay), of the specialUse type, LocationService the one background location streams run in (Manifest.Location), of the location type, and OverlaySubtype the subtype of its specialUse type, which stores read.
 const (
 	RecordingService     = "dev.oneo.nsgo.RecordingService"
+	PlaybackService      = "dev.oneo.nsgo.PlaybackService"
 	DataSyncService      = "dev.oneo.nsgo.DataSyncService"
 	OverlayService       = "dev.oneo.nsgo.OverlayService"
 	LocationService      = "dev.oneo.nsgo.LocationService"
@@ -417,6 +420,10 @@ func appManifest(template []byte, m Manifest) (*node, error) {
 		perms = append(slices.Clip(perms), "android.permission.FOREGROUND_SERVICE",
 			"android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.POST_NOTIFICATIONS")
 	}
+	if m.BackgroundAudio {
+		perms = append(slices.Clip(perms), "android.permission.FOREGROUND_SERVICE",
+			"android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.WAKE_LOCK")
+	}
 	if m.DataSync {
 		perms = append(slices.Clip(perms), dataSyncPermissions...)
 	}
@@ -437,6 +444,9 @@ func appManifest(template []byte, m Manifest) (*node, error) {
 	}
 	if m.BackgroundDownloads {
 		app.kids = append(app.kids, foregroundService("dev.oneo.nsgo.BackgroundDownloadService", "dataSync"))
+	}
+	if m.BackgroundAudio {
+		app.kids = append(app.kids, foregroundService(PlaybackService, "mediaPlayback"))
 	}
 	if m.DataSync {
 		app.kids = append(app.kids, foregroundService(DataSyncService, "dataSync"))

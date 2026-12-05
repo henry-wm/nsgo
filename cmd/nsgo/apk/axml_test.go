@@ -724,6 +724,47 @@ func TestEncodeManifestBackgroundDownloads(t *testing.T) {
 	}
 }
 
+func TestEncodeManifestBackgroundAudio(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		m := Manifest{Package: "dev.oneo.nsgo.test", BackgroundAudio: enabled}
+		data, err := EncodeManifest(androidruntime.Manifest, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := decodeXML(t, data).root
+		permissions := map[string]int{}
+		for _, n := range root.kids {
+			if n.name == "uses-permission" {
+				permissions[n.string(t, "name")]++
+			}
+		}
+		want := 0
+		if enabled {
+			want = 1
+		}
+		for _, permission := range []string{"android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.WAKE_LOCK"} {
+			if permissions[permission] != want {
+				t.Fatalf("enabled=%t, %s appears %d times, want %d", enabled, permission, permissions[permission], want)
+			}
+		}
+		if enabled && permissions["android.permission.FOREGROUND_SERVICE"] != 1 {
+			t.Fatal("the playback service needs FOREGROUND_SERVICE exactly once")
+		}
+		services := 0
+		for _, n := range root.child(t, "application").kids {
+			if n.name == "service" && n.string(t, "name") == PlaybackService {
+				services++
+				if n.value(t, "exported") != 0 || n.value(t, "foregroundServiceType") != 2 {
+					t.Fatal("the playback service must be private and use mediaPlayback")
+				}
+			}
+		}
+		if services != want {
+			t.Fatalf("enabled=%t, manifest has %d playback services, want %d", enabled, services, want)
+		}
+	}
+}
+
 // TestEncodeManifestServices checks that an app that records and shows overlays declares both services, each of its own type, and asks once for the foreground-service permission they share.
 func TestEncodeManifestServices(t *testing.T) {
 	data, err := EncodeManifest(androidruntime.Manifest, Manifest{

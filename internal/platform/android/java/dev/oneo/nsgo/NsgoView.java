@@ -244,6 +244,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     private boolean attachmentWanted = true;
     private boolean backgroundVideoPlayback;
     private boolean backgroundAudioPlayback;
+    private boolean playbackServiceActive;
     private final ViewAttachment attachment = new ViewAttachment();
     private boolean clearingNativeTree;
     /** Whether a service or overlay keeps the app running off screen after its activity ends, and whether the app quit, which keeps nothing. */
@@ -793,7 +794,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     public void onVisibilityAggregated(boolean visible) {
         super.onVisibilityAggregated(visible);
         if (!visible) {
-            if (!backgroundAudioPlayback) pauseAudio();
+            if (!keepsAudioPlaying()) pauseAudio();
             pauseHiddenVideos();
         }
     }
@@ -818,15 +819,31 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     public void setBackgroundAudioPlaybackEnabled(boolean enabled) {
         if (backgroundAudioPlayback == enabled) return;
         backgroundAudioPlayback = enabled;
-        if (!enabled && !isVisibleInWindow()) {
+        if (!keepsAudioPlaying() && !isVisibleInWindow()) {
             pauseAudio();
             detachHiddenHost();
         }
     }
 
+    private boolean keepsAudioPlaying() {
+        return backgroundAudioPlayback || playbackServiceActive;
+    }
+
+    boolean canStartPlaybackService() {
+        return primary == null && ownsEngine && attached && engine != null && engine.isAlive() && isVisibleInWindow();
+    }
+
+    void setPlaybackServiceActive(boolean active) {
+        playbackServiceActive = active;
+        if (!active && !keepsAudioPlaying() && !isVisibleInWindow()) {
+            pauseAudio();
+            ui.post(this::keeperEnded);
+        }
+    }
+
     private void detachHiddenHost() {
         if (primary == null && !ownsEngine && attached && !isAttachedToWindow()
-                && !backgroundAudioPlayback && !backgroundVideoPlayback) detachFromEngine();
+                && !keepsAudioPlaying() && !backgroundVideoPlayback) detachFromEngine();
     }
 
     private final VideoPictureInPicture videoPictureInPicture = new VideoPictureInPicture(this);
@@ -864,7 +881,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     @Override
     protected void onDetachedFromWindow() {
         hardwareKeys.cancel();
-        if (!backgroundAudioPlayback) pauseAudio();
+        if (!keepsAudioPlaying()) pauseAudio();
         hapticPatterns.stop();
         getViewTreeObserver().removeOnPreDrawListener(drawEffects);
         for (ShaderEffect effect : effects) effect.detach();
@@ -1185,7 +1202,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
      */
     boolean keepOffScreen() {
         if (!ownsEngine || quit || engine == null || !engine.isAlive() || !keeps()) return false;
-        detachFromEngine();
+        if (!playbackServiceActive) detachFromEngine();
         keptOffScreen = true;
         return true;
     }
@@ -1193,7 +1210,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     /** Whether an overlay or a foreground service keeps the app's process running without an activity. */
     private boolean keeps() {
         return (overlays != null && overlays.any()) || (sensors != null && sensors.hasBackground())
-                || RecordingService.active(engine) || DataSyncService.active(engine);
+                || playbackServiceActive || RecordingService.active(engine) || DataSyncService.active(engine);
     }
 
     /** Whether keepOffScreen kept the app's process, which still runs. */
@@ -1214,7 +1231,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     void showAgain() {
         keptOffScreen = false;
         themed = null;
-        if (engine != null && engine.isAlive()) attachRunningEngine();
+        if (!attached && engine != null && engine.isAlive()) attachRunningEngine();
         applyDirection();
         applyForcedLanguage();
         applyOrientation();
@@ -1222,7 +1239,9 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
 
     /** Ends the app's process once its activity is gone and nothing keeps it running. */
     void keeperEnded() {
-        if (keptOffScreen && !keeps()) stop();
+        if (!keptOffScreen || playbackServiceActive) return;
+        if (keeps()) detachFromEngine();
+        else stop();
     }
 
     @Override
@@ -1626,7 +1645,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
                 byte[] copy = Arrays.copyOfRange(payload, 1, payload.length);
                 ui.post(() -> {
                     if (hostStopped) return;
-                    if (nowPlaying == null) nowPlaying = new NowPlaying(getContext(), ui, decoder, this::write);
+                    if (nowPlaying == null) nowPlaying = new NowPlaying(this, ui, decoder, this::write);
                     nowPlaying.handle(copy);
                 });
                 break;
@@ -4298,7 +4317,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             case Protocol.ITEM_AUDIO: {
                 NsgoView first = primary == null ? this : primary;
                 if (first.audio == null) first.audio = new Audio(first.getContext(), first::write);
-                first.audio.command(surface, isVisibleInWindow() || (attached && backgroundAudioPlayback), in);
+                first.audio.command(surface, isVisibleInWindow() || (attached && keepsAudioPlaying()), in);
                 break;
             }
             case Protocol.ITEM_AUTH_SESSION: {

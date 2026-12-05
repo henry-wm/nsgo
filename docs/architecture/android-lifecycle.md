@@ -94,6 +94,8 @@ An embedding host that retains its engine and view for media playback can opt in
 
 The host can also enable `NsgoView.setBackgroundAudioPlaybackEnabled(true)` for `audio.Player`. The same surface keeps receiving player commands and events while the view is out of its window, so an end callback can start a new source. Turning off the opt-in while hidden pauses those players. Explicit `detachFromEngine` still pauses them, and destroying the engine releases them. The embedding host supplies the media playback foreground service and retains the view and engine.
 
+A standalone app can set `android.background_audio: true` and publish Now Playing with a nonzero rate from a visible activity. The runtime starts its `mediaPlayback` foreground service with the session's transport notification. The service keeps the source view and engine when the activity ends. A new activity reuses both. A nonzero rate holds a partial wake lock. Pausing releases the lock and keeps the foreground session available to resume for five minutes. Clearing the publication stops the service immediately. The service does not restart a process the system ended.
+
 The planned runtime will let two Activities attach different surface IDs to the same engine. Their trees share Go signals and storage but have independent size, focus, insets, navigation and embedded native children. If an app needs two Activities to show one logical tree, it chooses one surface and hands the other Activity a new view attached to that surface; the engine never guesses which Activity is current.
 
 ## Delivery stages

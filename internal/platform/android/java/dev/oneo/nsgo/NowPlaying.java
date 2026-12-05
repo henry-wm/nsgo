@@ -34,7 +34,7 @@ import java.util.concurrent.Executor;
 final class NowPlaying {
     private static final String TAG = "nsgo";
     private static final String CHANNEL_ID = "nsgo.nowplaying";
-    private static final int NOTIFICATION_ID = 0x6e70;
+    static final int NOTIFICATION_ID = 0x6e70;
     private static final String ACTION_COMMAND = "dev.oneo.nsgo.NOW_PLAYING_COMMAND";
     private static final String EXTRA_KIND = "kind";
 
@@ -43,6 +43,8 @@ final class NowPlaying {
     }
 
     private final Context context;
+    private final NsgoView owner;
+    private final boolean backgroundPlayback;
     private final Handler ui;
     private final Executor decoder;
     private final Writer writer;
@@ -63,8 +65,10 @@ final class NowPlaying {
     private int commandsMask;
     private Bitmap artwork;
 
-    NowPlaying(Context context, Handler ui, Executor decoder, Writer writer) {
-        this.context = context.getApplicationContext();
+    NowPlaying(NsgoView owner, Handler ui, Executor decoder, Writer writer) {
+        this.owner = owner;
+        this.context = owner.getContext().getApplicationContext();
+        this.backgroundPlayback = PlaybackService.declared(context);
         this.ui = ui;
         this.decoder = decoder;
         this.writer = writer;
@@ -154,6 +158,7 @@ final class NowPlaying {
     }
 
     private void clear() {
+        if (backgroundPlayback) PlaybackService.stop(owner);
         active = false;
         revision = 0;
         artworkGen++;
@@ -319,10 +324,6 @@ final class NowPlaying {
         if (!active || session == null) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
-        if (Build.VERSION.SDK_INT >= 33
-                && context.checkSelfPermission(Notifications.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "Now Playing", NotificationManager.IMPORTANCE_LOW);
@@ -337,7 +338,11 @@ final class NowPlaying {
                 .setContentText(artist)
                 .setOngoing(isPlaying)
                 .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (backgroundPlayback && Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
         if (!album.isEmpty()) builder.setSubText(album);
         if (artwork != null) builder.setLargeIcon(artwork);
 
@@ -379,7 +384,12 @@ final class NowPlaying {
             style.setShowActionsInCompactView(shown);
         }
         builder.setStyle(style);
-        manager.notify(NOTIFICATION_ID, builder.build());
+        Notification notification = builder.build();
+        if (backgroundPlayback && PlaybackService.update(owner, notification, isPlaying)) return;
+        if (Build.VERSION.SDK_INT < 33
+                || context.checkSelfPermission(Notifications.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            manager.notify(NOTIFICATION_ID, notification);
+        }
     }
 
     private void cancelNotification() {

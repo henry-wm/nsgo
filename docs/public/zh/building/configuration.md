@@ -121,6 +121,7 @@ build:
 # android: { permissions: [REQUEST_INSTALL_PACKAGES] }  # 运行时所需之外的清单权限
 # android: { recording: true }  # microphone.RecordWAV 录音所用的麦克风服务，连同 RECORD_AUDIO、前台服务权限和 POST_NOTIFICATIONS；从 Android 13 起 RecordWAV 会一并申请后者以显示录音通知，用户拒绝时照常录音
 # android: { background_downloads: true }  # cx.Download 使用的 dataSync 前台服务
+# android: { background_audio: true }      # 正在播放功能使用的 mediaPlayback 前台服务
 # android: { data_sync: true }  # mobile.StartDataSync 使用的通用 dataSync 前台服务
 # android: { background_motion: true }  # 显式启用限时运动 shortService，流还需通知标题
 # android: { loopback_cleartext: true }  # 允许 APK 和 App Bundle 通过明文 HTTP 访问回环地址

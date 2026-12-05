@@ -248,6 +248,7 @@ func writeAndroidPackage(ctx context.Context, p *project, dir, ext string, files
 		Game:                p.Game,
 		Gamepad:             p.Gamepad,
 		BackgroundDownloads: p.Android.BackgroundDownloads,
+		BackgroundAudio:     p.Android.BackgroundAudio,
 		DataSync:            p.Android.DataSync,
 	}, files, key)
 	if err != nil {

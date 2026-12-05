@@ -466,6 +466,8 @@ type AndroidConfig struct {
 	Classes             []string `yaml:"classes"`
 	ShareTypes          []string `yaml:"share_types"`
 	BackgroundDownloads bool     `yaml:"background_downloads"`
+	// BackgroundAudio declares the standalone runtime's mediaPlayback service for Now Playing.
+	BackgroundAudio bool `yaml:"background_audio"`
 	// DataSync declares the runtime's generic dataSync foreground service (mobile.StartDataSync) and its permissions.
 	DataSync             bool `yaml:"data_sync"`
 	LoopbackCleartext    bool `yaml:"loopback_cleartext"`
