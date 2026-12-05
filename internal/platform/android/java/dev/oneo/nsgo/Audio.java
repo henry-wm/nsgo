@@ -97,7 +97,7 @@ final class Audio {
         this.out = out;
     }
 
-    void command(int owner, boolean visible, DataInputStream in) throws IOException {
+    void command(int owner, boolean playbackAllowed, DataInputStream in) throws IOException {
         int id = in.readInt(), command = in.readUnsignedByte();
         int playback = in.readInt();
         switch (command) {
@@ -146,7 +146,7 @@ final class Audio {
                 player(id, AudioPlayer::preload);
                 break;
             case RESUME:
-                player(id, p -> p.play(visible));
+                player(id, p -> p.play(playbackAllowed));
                 break;
             case PAUSE:
                 player(id, AudioPlayer::pause);
