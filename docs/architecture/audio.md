@@ -134,6 +134,10 @@ On a Pixel 3 XL running Android 12, the first play of a loaded 100 ms tone took 
 
 The Apple backends read sounds through `imageload`. All backends use native decoders. WAV, AAC (`.m4a`) and MP3 are the portable formats. FLAC, Opus and Vorbis decode where the platform supports them and otherwise return `Decode`.
 
+## Streamed sources
+
+`audio/stream.Open` gives a native player a URI for an authenticated HTTP resource or a seekable reader supplied by the app. It listens on an ephemeral loopback port and accepts GET and HEAD for one private path. The HTTP path forwards byte ranges and drops supplied headers after an off-origin redirect. The reader path opens a fresh reader for each request and serves its ranges without buffering the whole source. Canceling the input context or closing it stops the listener and cancels outstanding reads. The optional package keeps the HTTP bridge out of native URI and byte playback. Android apps using it enable `android.loopback_cleartext`.
+
 ## Pull PCM output
 
 `audio.NewOutput` opens a paused, scope-owned stream of interleaved Float32 PCM on macOS, iOS, Android, Windows, Linux, the web and mini games. On the web (`internal/platform/web/audiooutput.go`, with the JavaScript-free stream state in `internal/platform/webpcm`) it opens a Web Audio `AudioContext` and loads an inline Blob-URL `AudioWorkletProcessor` ring-buffer consumer fed by Go's render callback over its `MessagePort`, falling back to scheduled `AudioBufferSourceNode` chunks when `audioWorklet` is unavailable (such as non-secure contexts) or when the browser's `AudioContext` sample rate differs. Each short render zero-fills the rest of its buffer and counts one underrun. The surface offers a `driver.AudioOutputFactory` to core, which applies the audio capability and closes the stream with its scope. PCM stays outside the mount protocol.
