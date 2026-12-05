@@ -26,9 +26,12 @@ func TestWindowsPublishesAndClearsNowPlaying(t *testing.T) {
 	cx := <-scope
 	cx.Post(func() {
 		cx.SetNowPlaying(core.NowPlaying{
-			Title: "NSGo test track", Artist: "Test artist", Album: "Test album",
-			Artwork: &core.ImageSource{Pixels: image.NewRGBA(image.Rect(0, 0, 4, 4))},
-			Duration: time.Minute, Position: 10 * time.Second,
+			Title:    "NSGo test track",
+			Artist:   "Test artist",
+			Album:    "Test album",
+			Artwork:  &core.ImageSource{Pixels: image.NewRGBA(image.Rect(0, 0, 4, 4))},
+			Duration: time.Minute,
+			Position: 10 * time.Second,
 			Commands: []core.MediaCommandKind{core.MediaPlay, core.MediaSeek},
 		})
 	})
@@ -78,6 +81,13 @@ func TestWindowsPublishesAndClearsNowPlaying(t *testing.T) {
 		}
 		if !n.buttonsOn || !n.seekOn {
 			t.Fatal("the native session could not subscribe to media commands")
+		}
+		var end, position int64
+		if failed(n.timeline.call(smtcTimelineEnd-1, uintptr(unsafe.Pointer(&end)))) || end != 600_000_000 {
+			t.Errorf("native timeline end = %d ticks, want 600000000", end)
+		}
+		if failed(n.timeline.call(smtcTimelinePosition-1, uintptr(unsafe.Pointer(&position)))) || position != 100_000_000 {
+			t.Errorf("native timeline position = %d ticks, want 100000000", position)
 		}
 		w.postMediaCommand(n, driver.MediaCommand{Kind: driver.MediaSeek, Position: 13 * time.Second})
 	})
