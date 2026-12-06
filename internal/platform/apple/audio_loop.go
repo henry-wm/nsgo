@@ -72,7 +72,7 @@ func (p *audioPlayer) resetLoopQueue(position time.Duration) {
 	p.countNativeLoops()
 	p.generation++
 	p.seekSerial++
-	p.seeking = true
+	p.seeking, p.endedDuringSeek = true, false
 	p.closeQueue()
 	intro := objc.ID(Class("AVPlayerItem")).Send(sel("playerItemWithAsset:"), p.item.Send(sel("asset")))
 	p.openQueue(intro)
