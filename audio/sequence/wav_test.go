@@ -101,3 +101,34 @@ func openWAVFixture(file []byte) func(context.Context) (io.ReadSeekCloser, error
 		return waveFixtureReader{bytes.NewReader(file)}, nil
 	}
 }
+
+func TestResampleUnknownLengthKeepsFinalSample(t *testing.T) {
+	file := wavFixture([]int16{0, 16384, 8192})
+	source, err := WAV(t.Context(), openWAVFixture(file), 8000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.Frames = 0
+	source, err = Resample(source, 8000, 12000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source.Frames != 0 {
+		t.Fatalf("unknown duration became %d", source.Frames)
+	}
+	reader, err := source.Open(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	var buf [16]float32
+	n, err := reader.ReadFrames(buf[:])
+	if n != 4 || !errors.Is(err, io.EOF) {
+		t.Fatalf("read returned %d frames, %v", n, err)
+	}
+	for i, value := range []float32{1.0 / 3, 5.0 / 12, .25, .25} {
+		if buf[2*i] != value || buf[2*i+1] != value {
+			t.Errorf("frame %d = %v, want %f", i, buf[2*i:2*i+2], value)
+		}
+	}
+}
