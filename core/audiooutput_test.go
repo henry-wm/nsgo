@@ -84,12 +84,12 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 		t.Fatalf("gotInterrupts = %v, want [%v]", gotInterrupts, wantErr)
 	}
 
-	first := driver.AudioOutputRoute{ID: "built-in"}
-	second := driver.AudioOutputRoute{ID: "headphones", Name: "Headphones"}
-	b.conf.Route(first)
-	b.conf.Route(first)
+	first := AudioOutputRoute{ID: "built-in"}
+	second := AudioOutputRoute{ID: "headphones", Name: "Headphones"}
+	b.conf.Route(driver.AudioOutputRoute(first))
+	b.conf.Route(driver.AudioOutputRoute(first))
 	b.conf.Route(driver.AudioOutputRoute{})
-	b.conf.Route(second)
+	b.conf.Route(driver.AudioOutputRoute(second))
 	if len(routes) != 0 {
 		t.Fatal("OnRouteChange ran synchronously")
 	}
@@ -97,7 +97,7 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 	if len(routes) != 2 || routes[0] != first || routes[1] != second {
 		t.Fatalf("unexpected routes %v", routes)
 	}
-	b.conf.Route(first) // Queued before disposal, delivered after it.
+	b.conf.Route(driver.AudioOutputRoute(first)) // Queued before disposal, delivered after it.
 
 	// Disposing the owning scope automatically closes the output and suppresses late interrupts.
 	h.root.Dispose()
@@ -105,7 +105,7 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 		t.Fatal("disposing owning scope did not close AudioOutput")
 	}
 	b.conf.Interrupt(errors.New("late"))
-	b.conf.Route(second)
+	b.conf.Route(driver.AudioOutputRoute(second))
 	h.drain()
 	if len(routes) != 2 {
 		t.Fatalf("late routes delivered after Close: %v", routes)
