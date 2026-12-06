@@ -43,7 +43,7 @@ func TestSuiteStepTestsEveryPackage(t *testing.T) {
 	// The patterns are the arguments that are not flags, before -- hands the rest to go test.
 	args, _, _ = strings.Cut(args, " -- ")
 	var patterns []string
-	for _, arg := range strings.Fields(args) {
+	for arg := range strings.FieldsSeq(args) {
 		if !strings.HasPrefix(arg, "-") {
 			patterns = append(patterns, arg)
 		}
