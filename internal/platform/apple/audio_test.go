@@ -1209,3 +1209,155 @@ func TestPlayerMutePreservesNativePlayback(t *testing.T) {
 	ta.send(1, driver.AudioRequest{Command: driver.AudioSet, Volume: 0.5, Rate: 1})
 	check(0.5)
 }
+
+func TestAPlayerSeeksToOrNearItsEnd(t *testing.T) {
+	const length = time.Second
+	noPause := func(t *testing.T) func(driver.AudioEvent) {
+		return func(e driver.AudioEvent) {
+			if e.Phase == driver.AudioPaused || e.Phase == driver.AudioFailure {
+				t.Fatalf("expected AudioEnded, got %+v", e)
+			}
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		target time.Duration
+	}{
+		{"near_end_995ms", length - 5*time.Millisecond},
+		{"near_end_980ms", length - 20*time.Millisecond},
+		{"exact_end", length},
+		{"past_end", length + 500*time.Millisecond},
+	} {
+		t.Run("playing_"+tc.name, func(t *testing.T) {
+			ta := newTestAudio(t)
+			openPlayer(ta, 1, driver.ImageSource{Data: wav(length)}, false)
+			ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+			ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+			ta.wait(1, driver.AudioProgress, 2*time.Second, nil)
+			ta.send(1, driver.AudioRequest{Command: driver.AudioSeek, Position: tc.target})
+			ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+		})
+	}
+
+	t.Run("open_at_end_then_play", func(t *testing.T) {
+		ta := newTestAudio(t)
+		ta.send(1, driver.AudioRequest{
+			Command:          driver.AudioOpen,
+			Source:           driver.ImageSource{Data: wav(length)},
+			Volume:           0.01,
+			Rate:             1,
+			ProgressInterval: 50 * time.Millisecond,
+			Position:         length,
+		})
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+		ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+	})
+
+	t.Run("seek_to_end_while_paused_then_play", func(t *testing.T) {
+		ta := newTestAudio(t)
+		openPlayer(ta, 1, driver.ImageSource{Data: wav(length)}, false)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioPreload})
+		ta.wait(1, driver.AudioOpened, 5*time.Second, nil)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioSeek, Position: length})
+		ta.wait(1, driver.AudioProgress, time.Second, nil)
+		// Allow the paused seek completion handler to finish before resuming.
+		time.Sleep(150 * time.Millisecond)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, time.Second, nil)
+		ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+	})
+
+	t.Run("end_notification_during_seek_to_end", func(t *testing.T) {
+		ta := newTestAudio(t)
+		openPlayer(ta, 1, driver.ImageSource{Data: wav(length)}, false)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+		ta.wait(1, driver.AudioProgress, 2*time.Second, nil)
+		// Hold seeking=true across the real end-of-item notification to mirror
+		// AVPlayerItemDidPlayToEndTimeNotification beating seekTime's OnMain block.
+		var releaseSeek func()
+		onMain(func() {
+			p := ta.audio.players[1]
+			p.seek(length)
+			// Supersede the real seek's serial so its completion block won't clear p.seeking
+			// before the real AVPlayerItemDidPlayToEndTimeNotification arrives.
+			p.seekSerial++
+			serial, player := p.seekSerial, p.player
+			releaseSeek = func() {
+				onMain(func() {
+					p.finishSeek(player, serial, false)
+				})
+			}
+		})
+		// Wait until AVPlayer actually reached end (rate==0 at duration) while p.seeking was true.
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			var atEnd bool
+			onMain(func() {
+				p := ta.audio.players[1]
+				atEnd = objc.Send[float32](p.player, sel("rate")) == 0 && p.now() >= p.duration()-10*time.Millisecond
+			})
+			if atEnd {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		releaseSeek()
+		ta.wait(1, driver.AudioEnded, 1*time.Second, noPause(t))
+	})
+
+	t.Run("stale_end_notification_during_backward_seek_ignored", func(t *testing.T) {
+		ta := newTestAudio(t)
+		openPlayer(ta, 1, driver.ImageSource{Data: wav(length)}, false)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+		ta.wait(1, driver.AudioProgress, 2*time.Second, nil)
+		onMain(func() {
+			p := ta.audio.players[1]
+			p.seek(100 * time.Millisecond)
+			// Simulate a stale end notification arriving while seeking backward.
+			p.reachedEnd()
+		})
+		// Must keep playing past 100ms rather than ending immediately.
+		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+			e := ta.wait(1, driver.AudioProgress, time.Second, func(ev driver.AudioEvent) {
+				if ev.Phase == driver.AudioEnded || ev.Phase == driver.AudioPaused || ev.Phase == driver.AudioFailure {
+					t.Fatalf("backward seek stopped prematurely: %+v", ev)
+				}
+			})
+			if e.Position >= 300*time.Millisecond {
+				break
+			}
+		}
+		ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+	})
+
+	t.Run("m4a_seek_to_end", func(t *testing.T) {
+		path := encoded(t, length, "seek-end.m4a", "-f", "m4af", "-d", "aac")
+		ta := newTestAudio(t)
+		openPlayer(ta, 1, driver.ImageSource{URI: path}, false)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+		ta.wait(1, driver.AudioProgress, 2*time.Second, nil)
+		ta.send(1, driver.AudioRequest{Command: driver.AudioSeek, Position: length})
+		ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+	})
+
+	t.Run("m4a_open_at_end_then_play", func(t *testing.T) {
+		path := encoded(t, length, "open-end.m4a", "-f", "m4af", "-d", "aac")
+		ta := newTestAudio(t)
+		ta.send(1, driver.AudioRequest{
+			Command:          driver.AudioOpen,
+			Source:           driver.ImageSource{URI: path},
+			Volume:           0.01,
+			Rate:             1,
+			ProgressInterval: 50 * time.Millisecond,
+			Position:         length,
+		})
+		ta.send(1, driver.AudioRequest{Command: driver.AudioResume})
+		ta.wait(1, driver.AudioPlaying, 5*time.Second, nil)
+		ta.wait(1, driver.AudioEnded, 2*time.Second, noPause(t))
+	})
+}

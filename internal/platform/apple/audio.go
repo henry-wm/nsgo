@@ -934,14 +934,15 @@ type audioPlayer struct {
 	// ended says it played to its end with no seek since, so a play starts it over.
 	ended bool
 	// remote says its source is an http(s) URL, whose failures are network errors.
-	remote      bool
-	seeks, laps uint32
-	looper      objc.ID
-	intro       objc.ID
-	loopStart   time.Duration
-	loopBase    uint32
-	seekSerial  uint64
-	seeking     bool
+	remote          bool
+	seeks, laps     uint32
+	looper          objc.ID
+	intro           objc.ID
+	loopStart       time.Duration
+	loopBase        uint32
+	seekSerial      uint64
+	seeking         bool
+	endedDuringSeek bool
 	// release lets go of the audio session it holds while it plays, nil while it holds none.
 	release func()
 }
@@ -1274,20 +1275,46 @@ func (p *audioPlayer) seek(position time.Duration) {
 func (p *audioPlayer) seekTime(position time.Duration, resume bool) {
 	p.seekSerial++
 	serial, player := p.seekSerial, p.player
-	p.seeking = true
+	p.seeking, p.endedDuringSeek = true, false
 	done := objcblock.New(func(_ objc.Block, _ bool) {
 		OnMain(func() {
-			if p.player == player && p.seekSerial == serial {
-				p.seeking = false
-				if resume && p.playing && !p.failed {
-					player.Send(sel("setRate:"), p.rate)
-				}
-			}
+			p.finishSeek(player, serial, resume)
 		})
 	})
 	zero := cmTimeOf(0)
 	player.Send(sel("seekToTime:toleranceBefore:toleranceAfter:completionHandler:"), exactAudioTime(position), zero, zero, done)
 	done.Release()
+}
+
+// finishSeek clears seeking after the latest seek settles and reconciles an end-of-item stop or system pause that arrived before completion ran.
+func (p *audioPlayer) finishSeek(player objc.ID, serial uint64, resume bool) {
+	if p.player != player || p.seekSerial != serial {
+		return
+	}
+	endedDuringSeek := p.endedDuringSeek
+	p.seeking, p.endedDuringSeek = false, false
+	if !p.playing || p.failed {
+		return
+	}
+	if resume {
+		player.Send(sel("setRate:"), p.rate)
+	}
+	if p.looper != 0 {
+		return
+	}
+	const waitingToPlay = 1 // AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
+	if objc.Send[int](player, sel("timeControlStatus")) == waitingToPlay {
+		return
+	}
+	if objc.Send[float32](player, sel("rate")) != 0 {
+		return
+	}
+	at, d := p.now(), p.duration()
+	if d > 0 && (at >= d || endedDuringSeek && at >= d-50*time.Millisecond) {
+		p.reachedEnd()
+		return
+	}
+	p.stopped()
 }
 
 // start plays the loaded player from where it is, from the start after it ended, holding the session while it plays.
@@ -1305,7 +1332,7 @@ func (p *audioPlayer) start() {
 
 // pause pauses the player, reporting where it stopped.
 func (p *audioPlayer) pause() {
-	p.wantsPlay = false
+	p.wantsPlay, p.endedDuringSeek = false, false
 	if p.player != 0 {
 		p.player.Send(sel("pause"))
 	}
@@ -1349,6 +1376,10 @@ func (p *audioPlayer) stopped() {
 		time.AfterFunc(500*time.Millisecond, func() {
 			OnMain(func() {
 				if p.generation == generation && p.playing && !p.ended && objc.Send[float32](p.player, sel("rate")) == 0 {
+					if p.looper == 0 && p.now() >= d {
+						p.reachedEnd()
+						return
+					}
 					p.paused()
 				}
 			})
@@ -1360,9 +1391,14 @@ func (p *audioPlayer) stopped() {
 
 // reachedEnd reports the end, with a seek for streams or systems where the native queue could not be prepared.
 func (p *audioPlayer) reachedEnd() {
-	if !p.playing || p.looper != 0 || p.seeking {
+	if !p.playing || p.looper != 0 {
 		return
 	}
+	if p.seeking {
+		p.endedDuringSeek = true
+		return
+	}
+	p.endedDuringSeek = false
 	if p.loop {
 		start := driver.AudioLoopStart(p.loopStart, p.duration())
 		p.laps++
@@ -1407,7 +1443,7 @@ func (p *audioPlayer) letGo() {
 func (p *audioPlayer) close() {
 	p.generation++
 	p.seekSerial++
-	p.opening, p.playing, p.wantsPlay, p.buffering, p.seeking = false, false, false, false, false
+	p.opening, p.playing, p.wantsPlay, p.buffering, p.seeking, p.endedDuringSeek = false, false, false, false, false, false
 	p.letGo()
 	p.closeQueue()
 	if p.item != 0 {
