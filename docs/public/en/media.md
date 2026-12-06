@@ -50,6 +50,8 @@ By default a sound holds up to 5 seconds and 8 MiB, with 64 sounds and 32 overla
 
 Set per-track gain with `sequence.ReplayGain`, configure a ten-band equalizer with `Mixer.SetEqualizer`, and change the output level with `Mixer.SetVolume`. Use its `VolumeRamp.DoneFrame` and `Output.Position()` to time a pause after fading the sound down.
 
+Use `OutputConfig.OnRouteChange` on macOS, Windows and Android to select device-specific preferences by `OutputRoute.ID`. The first route can arrive after `Start`. The app still decides when to resume after `OnInterrupt`.
+
 ## Choosing a microphone
 
 `microphone.Devices()` lists inputs, and `RecordOptions.Device` records from one. `WatchDevices` hears connections:

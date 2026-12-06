@@ -22,6 +22,7 @@ const (
 	pcmReply       = 1
 	pcmPull        = 2
 	pcmInterrupted = 3
+	pcmRoute       = 4
 )
 
 type pcmChunk struct {
@@ -261,6 +262,12 @@ func (m *audioOutputManager) report(r *reader) {
 		if o := m.stream(id); o != nil {
 			go o.onInterrupted(gen, played, offset, reason)
 		}
+	case pcmRoute:
+		id, gen := r.u32(), r.u32()
+		route := driver.AudioOutputRoute{ID: r.str(), Name: r.str()}
+		if o := m.stream(id); o != nil {
+			o.onRoute(gen, route)
+		}
 	}
 }
 
@@ -351,6 +358,15 @@ type audioOutput struct {
 
 	latency   atomic.Int64
 	underruns atomic.Uint64
+}
+
+func (o *audioOutput) onRoute(gen uint32, route driver.AudioOutputRoute) {
+	o.posMu.Lock()
+	current := o.pullCh != nil && gen == o.pullGen
+	o.posMu.Unlock()
+	if current && o.conf.Route != nil {
+		o.conf.Route(route)
+	}
 }
 
 func (o *audioOutput) hostTime(offsetNanos int64) time.Time {

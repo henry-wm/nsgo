@@ -37,6 +37,7 @@ func TestAudioOutputProtocolMatchesJava(t *testing.T) {
 		"PCM_REPLY":       pcmReply,
 		"PCM_PULL":        pcmPull,
 		"PCM_INTERRUPTED": pcmInterrupted,
+		"PCM_ROUTE":       pcmRoute,
 	} {
 		if got, ok := values[name]; !ok || got != want {
 			t.Errorf("Protocol.java's %s is %d (found %v), Go's %d", name, got, ok, want)
@@ -570,5 +571,38 @@ func TestAudioOutputPipeDisconnectDoesNotHang(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("open hung after closeAll")
+	}
+}
+
+func TestAudioOutputReportsCurrentRoute(t *testing.T) {
+	var received []driver.AudioOutputRoute
+	out := &audioOutput{
+		id: 1, pullCh: make(chan int), pullGen: 2,
+		conf: driver.AudioOutputConfig{Route: func(route driver.AudioOutputRoute) {
+			received = append(received, route)
+		}},
+	}
+	mgr := audioOutputManager{streams: map[uint32]*audioOutput{out.id: out}}
+	report := func(id, generation uint32, route driver.AudioOutputRoute) {
+		var w writer
+		w.byte(pcmRoute)
+		w.u32(id)
+		w.u32(generation)
+		w.str(route.ID)
+		w.str(route.Name)
+		mgr.report(&reader{w.buf})
+	}
+
+	expected := driver.AudioOutputRoute{ID: "3:jack", Name: "Headphones"}
+	report(2, 2, expected) // Other stream.
+	report(1, 1, expected) // Retired generation.
+	report(1, 2, expected)
+	if len(received) != 1 || received[0] != expected {
+		t.Fatalf("reports = %v, want [%v]", received, expected)
+	}
+	out.pullCh = nil
+	report(1, 2, driver.AudioOutputRoute{ID: "2:speaker"})
+	if len(received) != 1 {
+		t.Fatalf("route reported after stop: %v", received)
 	}
 }

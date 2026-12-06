@@ -243,6 +243,25 @@ final class AudioOutput {
         out.write(Protocol.AUDIO_OUTPUT_REPORT, bytes.toByteArray());
     }
 
+    private void sendRoute(int id, int gen, AudioDeviceInfo device) {
+        if (closed || device == null) return;
+        String name = device.getProductName().toString();
+        String address = Build.VERSION.SDK_INT >= 28 ? device.getAddress() : "";
+        String key = device.getType() + ":" + (address.isEmpty() ? name : address);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(64);
+        DataOutputStream d = new DataOutputStream(bytes);
+        try {
+            d.writeByte(Protocol.PCM_ROUTE);
+            d.writeInt(id);
+            d.writeInt(gen);
+            Protocol.writeString(d, key);
+            Protocol.writeString(d, name);
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+        out.write(Protocol.AUDIO_OUTPUT_REPORT, bytes.toByteArray());
+    }
+
     private void sendInterrupted(int id, int gen, Timing timing, String reason) {
         if (closed) return;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(64);
@@ -414,6 +433,7 @@ final class AudioOutput {
             AudioDeviceInfo routed = track.getRoutedDevice();
             if (routed != null) {
                 routedDeviceId = routed.getId();
+                sendRoute(id, gen, routed);
             }
             running = true;
             Thread t = new Thread(() -> writeLoop(gen), "nsgo-pcm-" + id);
@@ -699,15 +719,15 @@ final class AudioOutput {
             if (track != null && routingListener == null) {
                 routingListener = router -> {
                     AudioDeviceInfo dev = router.getRoutedDevice();
-                    if (dev == null) return;
+                    if (dev == null || gen != generation) return;
+                    int previous = routedDeviceId;
                     int devId = dev.getId();
-                    if (routedDeviceId == -1) {
+                    if (devId != previous) {
                         routedDeviceId = devId;
-                        return;
-                    }
-                    if (devId != routedDeviceId) {
-                        routedDeviceId = devId;
-                        scheduleInterrupt(generation, "audio output route changed", false);
+                        sendRoute(id, gen, dev);
+                        if (previous != -1) {
+                            scheduleInterrupt(gen, "audio output route changed", false);
+                        }
                     }
                 };
                 track.addOnRoutingChangedListener(routingListener, mainHandler);
