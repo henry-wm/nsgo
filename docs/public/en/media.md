@@ -46,6 +46,8 @@ By default a sound holds up to 5 seconds and 8 MiB, with 64 sounds and 32 overla
 
 `audio.NewOutput` plays Float32 samples your app makes, such as from a decoder or synthesizer. Its `Render` function runs on the audio thread: fill the buffer quickly, without blocking or allocating.
 
+`audio/sequence` prepares the current and next stereo PCM tracks for one `audio.Output`. Set `OutputConfig.Render` to `Mixer.Render` and use `Mixer.Set` to choose gapless playback or a crossfade in frames. Use `Track.EnteredFrame` with `Output.Position()` to update the current track. `sequence.WAV` makes a source from a seekable WAV reader.
+
 ## Choosing a microphone
 
 `microphone.Devices()` lists inputs, and `RecordOptions.Device` records from one. `WatchDevices` hears connections:
