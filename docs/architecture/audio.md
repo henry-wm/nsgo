@@ -134,6 +134,12 @@ On a Pixel 3 XL running Android 12, the first play of a loaded 100 ms tone took 
 
 The Apple backends read sounds through `imageload`. All backends use native decoders. WAV, AAC (`.m4a`) and MP3 are the portable formats. FLAC, Opus and Vorbis decode where the platform supports them and otherwise return `Decode`.
 
+## PCM sequences
+
+`audio/sequence` prepares a current track and the following one with independent cancellable readers. Each reader fills a bounded stereo PCM buffer off the audio thread. `Mixer.Render` consumes it without blocking or allocating and runs as `audio.OutputConfig.Render`. A zero-frame overlap joins two ready sources sample-contiguously. For crossfades, the mixer waits until the next reader has enough data for the remaining overlap. The decoded stereo frames use the output's sample rate.
+
+`Track.EnteredFrame` gives the frame at which the track takes over as the current item. Compare that frame with `audio.Output.Position` before changing the displayed item. An underrun leaves room for silence on the same output clock. To replace already rendered audio, pause and flush the output, prepare tracks at their new positions, and reset the mixer's clock before restarting. `sequence.WAV` opens seekable mono and stereo PCM or Float32 RIFF/WAVE sources and resamples them to the output rate. The app owns queue ordering and closes removed tracks.
+
 ## Pull PCM output
 
 `audio.NewOutput` opens a paused, scope-owned stream of interleaved Float32 PCM on macOS, iOS, Android, Windows, Linux, the web and mini games. On the web (`internal/platform/web/audiooutput.go`, with the JavaScript-free stream state in `internal/platform/webpcm`) it opens a Web Audio `AudioContext` and loads an inline Blob-URL `AudioWorkletProcessor` ring-buffer consumer fed by Go's render callback over its `MessagePort`, falling back to scheduled `AudioBufferSourceNode` chunks when `audioWorklet` is unavailable (such as non-secure contexts) or when the browser's `AudioContext` sample rate differs. Each short render zero-fills the rest of its buffer and counts one underrun. The surface offers a `driver.AudioOutputFactory` to core, which applies the audio capability and closes the stream with its scope. PCM stays outside the mount protocol.
