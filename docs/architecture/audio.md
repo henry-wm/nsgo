@@ -140,7 +140,7 @@ The Apple backends read sounds through `imageload`. All backends use native deco
 
 `Track.EnteredFrame` gives the frame at which the track takes over as the current item. Compare that frame with `audio.Output.Position` before changing the displayed item. An underrun leaves room for silence on the same output clock. To replace already rendered audio, pause and flush the output, prepare tracks at their new positions, and reset the mixer's clock before restarting. `sequence.WAV` opens seekable mono and stereo PCM or Float32 RIFF/WAVE sources and resamples them to the output rate. The app owns queue ordering and closes removed tracks.
 
-`sequence.Resample` converts any stereo PCM source to the output rate. The optional `audio/sequence/codec` package decodes MP3, FLAC and Ogg Vorbis in Go. The opener supplies a fresh seekable handle for each reader. MP3 trims encoder delay and padding when a Xing or Info tag carries LAME-compatible timing, and scans frame headers to find the duration of untagged streams. The decoders are used only by apps that import the package.
+`sequence.Resample` converts any stereo PCM source to the output rate. The optional `audio/sequence/codec` package decodes MP3, FLAC, Ogg Vorbis and AAC-LC in ADTS or M4A in Go. The opener supplies a fresh seekable handle for each reader. MP3 trims encoder delay and padding when a Xing or Info tag carries LAME-compatible timing, and scans frame headers to find the duration of untagged streams. M4A supports one normal-rate edit for encoder priming and final padding. ADTS has no edit list, and plays the full decoded timeline. The decoders are used only by apps that import the package.
 
 ## Pull PCM output
 

@@ -163,3 +163,7 @@ The optional audio/sequence/codec package uses go-mp3
 (https://github.com/hajimehoshi/go-mp3, Apache-2.0), flac
 (https://github.com/mewkiz/flac, Unlicense), and oggvorbis
 (https://github.com/jfreymuth/oggvorbis, MIT).
+
+The codec package also uses aac-go (https://github.com/arabian9ts/aac-go,
+Apache-2.0) for AAC-LC and mp4ff (https://github.com/Eyevinn/mp4ff, MIT)
+for its AAC framing and M4A container.
