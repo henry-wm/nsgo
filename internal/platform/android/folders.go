@@ -4,6 +4,7 @@ package android
 
 import (
 	"errors"
+	"io"
 	"sync"
 
 	"github.com/nsgo-dev/nsgo/internal/driver"
@@ -18,6 +19,7 @@ import (
 type folders struct {
 	mu      sync.Mutex
 	last    uint32
+	closed  bool
 	waiting map[uint32]chan *reader
 	// picks are the folder picks Java has yet to answer, by their answerKey, whose EventFiles carry folders rather than files.
 	picks map[uint64]bool
@@ -28,6 +30,10 @@ func (s *surface) askFolder(op byte, write func(w *writer)) (*reader, error) {
 	f := &s.folders
 	ch := make(chan *reader, 1)
 	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil, io.ErrClosedPipe
+	}
 	f.last++
 	n := f.last
 	if f.waiting == nil {
@@ -35,14 +41,22 @@ func (s *surface) askFolder(op byte, write func(w *writer)) (*reader, error) {
 	}
 	f.waiting[n] = ch
 	f.mu.Unlock()
-	s.send(msgFolder, func(w *writer) {
+	if err := s.send(msgFolder, func(w *writer) {
 		w.u32(n)
 		w.byte(op)
 		if write != nil {
 			write(w)
 		}
-	})
+	}); err != nil {
+		f.mu.Lock()
+		delete(f.waiting, n)
+		f.mu.Unlock()
+		return nil, err
+	}
 	r := <-ch
+	if r == nil {
+		return nil, io.ErrClosedPipe
+	}
 	if msg := r.str(); msg != "" {
 		return nil, errors.New(msg)
 	}
@@ -64,10 +78,27 @@ func (s *surface) folderReply(r *reader) {
 	}
 }
 
+// close wakes folder operations before the engine closes its app scopes.
+func (f *folders) close() {
+	f.mu.Lock()
+	f.closed = true
+	waiting := f.waiting
+	f.waiting = nil
+	f.picks = nil
+	f.mu.Unlock()
+	for _, ch := range waiting {
+		ch <- nil
+	}
+}
+
 // pickFolders records a folder pick, by its answerKey, for its answer.
 func (s *surface) pickFolders(id uint64) {
 	f := &s.folders
 	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return
+	}
 	if f.picks == nil {
 		f.picks = map[uint64]bool{}
 	}
