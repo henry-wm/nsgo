@@ -11,6 +11,9 @@ import (
 // ErrAudioOutputUnsupported is audio.ErrUnsupported, returned where the platform has no pull PCM output.
 var ErrAudioOutputUnsupported = driver.ErrAudioOutputUnsupported
 
+// AudioOutputRoute is the core's part of audio.OutputRoute.
+type AudioOutputRoute = driver.AudioOutputRoute
+
 // AudioOutputConfig is the core's part of audio.OutputConfig.
 type AudioOutputConfig struct {
 	// SampleRate is the client's sample rate in hertz. Channels is 1 or 2.
@@ -21,6 +24,10 @@ type AudioOutputConfig struct {
 	Render func(buf []float32) int
 	// OnInterrupt reports a paused output after an interruption, route change or device error. It runs on the engine goroutine. Start resumes output.
 	OnInterrupt func(error)
+	// OnRouteChange reports the first known route and later changes on the
+	// engine goroutine. The first route may become known only after Start.
+	// Platforms that cannot observe their route do not call this function.
+	OnRouteChange func(AudioOutputRoute)
 }
 
 // AudioOutput is the core's part of audio.Output. The scope that opened it closes it on disposal.
@@ -47,9 +54,9 @@ func (cx *Scope) NewAudioOutput(conf AudioOutputConfig) (*AudioOutput, error) {
 		return nil, audioFail(AudioNotSupported, "PCM output requires a positive sample rate, one or two channels, a render callback and nonnegative latency")
 	}
 	o := &AudioOutput{}
+	owner := cx.current()
 	var interrupt func(error)
 	if conf.OnInterrupt != nil {
-		owner := cx.current()
 		interrupt = func(err error) {
 			owner.Post(func() {
 				if !o.closed.Load() {
@@ -58,10 +65,24 @@ func (cx *Scope) NewAudioOutput(conf AudioOutputConfig) (*AudioOutput, error) {
 			})
 		}
 	}
+	var reportRoute func(driver.AudioOutputRoute)
+	if conf.OnRouteChange != nil {
+		var previous AudioOutputRoute // accessed only on the engine goroutine
+		reportRoute = func(route driver.AudioOutputRoute) {
+			owner.Post(func() {
+				if o.closed.Load() || route.ID == "" || route == previous {
+					return
+				}
+				previous = route
+				conf.OnRouteChange(route)
+			})
+		}
+	}
 	backend, err := factory.OpenAudioOutput(driver.AudioOutputConfig{
-		SampleRate: conf.SampleRate, Channels: conf.Channels, Latency: conf.Latency, Render: conf.Render, Interrupt: interrupt,
+		SampleRate: conf.SampleRate, Channels: conf.Channels, Latency: conf.Latency, Render: conf.Render, Interrupt: interrupt, Route: reportRoute,
 	})
 	if err != nil {
+		o.closed.Store(true)
 		return nil, err
 	}
 	o.backend = backend

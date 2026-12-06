@@ -52,6 +52,7 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 	var out *AudioOutput
 	var openErr error
 	var gotInterrupts []error
+	var routes []AudioOutputRoute
 	// Note: Env.CanPlayAudio is intentionally left false to verify pull PCM depends on AudioOutputFactory rather than Sound/Player availability.
 	h.tree.Mount(func(cx *Scope) Node {
 		out, openErr = cx.NewAudioOutput(AudioOutputConfig{
@@ -60,6 +61,9 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 			Render:     func([]float32) int { return 0 },
 			OnInterrupt: func(err error) {
 				gotInterrupts = append(gotInterrupts, err)
+			},
+			OnRouteChange: func(route AudioOutputRoute) {
+				routes = append(routes, route)
 			},
 		})
 		return View{}
@@ -80,13 +84,32 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 		t.Fatalf("gotInterrupts = %v, want [%v]", gotInterrupts, wantErr)
 	}
 
+	first := driver.AudioOutputRoute{ID: "built-in"}
+	second := driver.AudioOutputRoute{ID: "headphones", Name: "Headphones"}
+	b.conf.Route(first)
+	b.conf.Route(first)
+	b.conf.Route(driver.AudioOutputRoute{})
+	b.conf.Route(second)
+	if len(routes) != 0 {
+		t.Fatal("OnRouteChange ran synchronously")
+	}
+	h.drain()
+	if len(routes) != 2 || routes[0] != first || routes[1] != second {
+		t.Fatalf("unexpected routes %v", routes)
+	}
+	b.conf.Route(first) // Queued before disposal, delivered after it.
+
 	// Disposing the owning scope automatically closes the output and suppresses late interrupts.
 	h.root.Dispose()
 	if !b.closed.Load() {
 		t.Fatal("disposing owning scope did not close AudioOutput")
 	}
 	b.conf.Interrupt(errors.New("late"))
+	b.conf.Route(second)
 	h.drain()
+	if len(routes) != 2 {
+		t.Fatalf("late routes delivered after Close: %v", routes)
+	}
 	if len(gotInterrupts) != 1 {
 		t.Fatalf("late interrupt delivered after Close: %v", gotInterrupts)
 	}

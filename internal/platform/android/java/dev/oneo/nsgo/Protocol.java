@@ -390,6 +390,7 @@ final class Protocol {
     static final int PCM_REPLY = 1;
     static final int PCM_PULL = 2;
     static final int PCM_INTERRUPTED = 3;
+    static final int PCM_ROUTE = 4;
 
     // What a SCAN message asks and a SCAN_REPORT reports, as scan.go has them.
     static final int SCAN_START = 0;

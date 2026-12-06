@@ -263,11 +263,15 @@ func (o *wasapiOutput) openDevice() error {
 	}
 	o.device = dev
 
-	if o.notifier != nil {
+	var id string
+	if o.notifier != nil || o.conf.Route != nil {
 		var idPtr *uint16
 		if hr := o.device.call(mmDeviceGetID, uintptr(unsafe.Pointer(&idPtr))); !failed(hr) && idPtr != nil {
-			o.notifier.setDeviceID(wideString(idPtr))
+			id = wideString(idPtr)
 			coTaskMemFree.Call(uintptr(unsafe.Pointer(idPtr)))
+		}
+		if o.notifier != nil {
+			o.notifier.setDeviceID(id)
 		}
 	}
 
@@ -343,6 +347,9 @@ func (o *wasapiOutput) openDevice() error {
 	}
 	o.clockFreq = freq
 	o.needsReopen = false
+	if id != "" && o.conf.Route != nil {
+		o.conf.Route(driver.AudioOutputRoute{ID: id})
+	}
 	return nil
 }
 
