@@ -46,6 +46,8 @@ audio.LoadSound(cx, audio.Source{URI: "asset:sounds/click.wav"}, func(click *aud
 
 `audio.NewOutput` 播放应用生成的 Float32 采样，比如来自解码器或合成器。它的 `Render` 函数在音频线程上运行：请尽快填满缓冲区，不要阻塞或分配内存。
 
+`audio/sequence` 为同一个 `audio.Output` 准备当前曲目和下一首的立体声 PCM。将 `OutputConfig.Render` 设为 `Mixer.Render`，通过 `Mixer.Set` 选择无缝接续或指定交叉淡化帧数（交叉淡化需要当前曲目已知 `Source.Frames`；为 0 时会退化为无缝接续）。对照 `Track.EnteredFrame`（交叉淡化时落在淡化结束处）和 `Output.Position()` 更新当前曲目；最后一首播完后请暂停输出，以免后续渲染持续计入 underrun。`sequence.WAV` 可从可寻址的 WAV 读取器创建音源，重采样采用无低通滤波的线性插值。
+
 ## 选择麦克风
 
 `microphone.Devices()` 列出输入设备，`RecordOptions.Device` 指定从哪个录音。`WatchDevices` 监听设备连接：
