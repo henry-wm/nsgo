@@ -33,9 +33,8 @@ func WAV(ctx context.Context, open func(context.Context) (io.ReadSeekCloser, err
 	if err != nil {
 		return Source{}, err
 	}
-	frames := (file.frames*int64(sampleRate) + int64(file.rate) - 1) / int64(file.rate)
-	return Source{
-		Frames: frames,
+	source := Source{
+		Frames: file.frames,
 		Open: func(ctx context.Context, start int64) (Reader, error) {
 			r, err := open(ctx)
 			if err != nil {
@@ -44,17 +43,16 @@ func WAV(ctx context.Context, open func(context.Context) (io.ReadSeekCloser, err
 			if r == nil {
 				return nil, errors.New("audio sequence: WAV source returned no reader")
 			}
-			wave, err := newWaveReader(r, file, sampleRate, frames, start)
+			wave, err := newWaveReader(r, file, start)
 			if err != nil {
 				_ = r.Close()
 				return nil, err
 			}
 			return wave, nil
 		},
-	}, nil
+	}
+	return Resample(source, file.rate, sampleRate)
 }
-
-func pcmRate(rate int) bool { return rate >= 4000 && rate <= 768000 }
 
 type waveFile struct {
 	data, frames int64
@@ -131,37 +129,23 @@ func waveFormat(data [16]byte) (waveFile, error) {
 }
 
 type waveReader struct {
-	file           waveFile
-	closer         io.Closer
-	input          *bufio.Reader
-	previous, next [2]float32
-	read, left     int64
-	phase, rate    int64
+	file   waveFile
+	closer io.Closer
+	input  *bufio.Reader
+	left   int64
 }
 
-func newWaveReader(r io.ReadSeekCloser, file waveFile, rate int, frames, start int64) (*waveReader, error) {
-	if start < 0 || start >= frames {
+func newWaveReader(r io.ReadSeekCloser, file waveFile, start int64) (*waveReader, error) {
+	if start < 0 || start >= file.frames {
 		return nil, errors.New("audio sequence: WAV start is outside the track")
 	}
-	at, phase := start*int64(file.rate)/int64(rate), start*int64(file.rate)%int64(rate)
-	if _, err := r.Seek(file.data+at*int64(file.bytes*file.channels), io.SeekStart); err != nil {
+	if _, err := r.Seek(file.data+start*int64(file.bytes*file.channels), io.SeekStart); err != nil {
 		return nil, err
 	}
-	w := &waveReader{file: file, closer: r, input: bufio.NewReader(r), read: at, left: frames - start, rate: int64(rate), phase: phase}
-	if err := w.advance(); err != nil {
-		return nil, err
-	}
-	if err := w.advance(); err != nil {
-		return nil, err
-	}
-	return w, nil
+	return &waveReader{file: file, closer: r, input: bufio.NewReader(r), left: file.frames - start}, nil
 }
 
-func (w *waveReader) advance() error {
-	w.previous = w.next
-	if w.read == w.file.frames {
-		return nil
-	}
+func (w *waveReader) readFrame(out []float32) error {
 	var raw [8]byte
 	if _, err := io.ReadFull(w.input, raw[:w.file.bytes*w.file.channels]); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -173,47 +157,37 @@ func (w *waveReader) advance() error {
 		p := raw[n*w.file.bytes:]
 		switch w.file.bytes {
 		case 1:
-			w.next[n] = float32(int(p[0])-128) / 128
+			out[n] = float32(int(p[0])-128) / 128
 		case 2:
-			w.next[n] = float32(int16(binary.LittleEndian.Uint16(p))) / 32768
+			out[n] = float32(int16(binary.LittleEndian.Uint16(p))) / 32768
 		case 3:
 			value := int32(p[0])<<8 | int32(p[1])<<16 | int32(p[2])<<24
-			w.next[n] = float32(value) / (1 << 31)
+			out[n] = float32(value) / (1 << 31)
 		case 4:
 			bits := binary.LittleEndian.Uint32(p)
 			if w.file.float {
-				w.next[n] = math.Float32frombits(bits)
+				out[n] = math.Float32frombits(bits)
 			} else {
-				w.next[n] = float32(int32(bits)) / (1 << 31)
+				out[n] = float32(int32(bits)) / (1 << 31)
 			}
 		}
 	}
 	if w.file.channels == 1 {
-		w.next[1] = w.next[0]
+		out[1] = out[0]
 	}
-	w.read++
 	return nil
 }
 
 func (w *waveReader) ReadFrames(out []float32) (int, error) {
 	frames := min(w.left, int64(len(out)/2))
 	for i := range frames {
-		fraction := float32(w.phase) / float32(w.rate)
-		for channel := range 2 {
-			before := w.previous[channel]
-			out[2*i+int64(channel)] = before + (w.next[channel]-before)*fraction
+		if err := w.readFrame(out[2*i:]); err != nil {
+			return int(i), err
 		}
 		w.left--
-		if w.left == 0 {
-			return int(i + 1), io.EOF
-		}
-		w.phase += int64(w.file.rate)
-		for w.phase >= w.rate {
-			w.phase -= w.rate
-			if err := w.advance(); err != nil {
-				return int(i + 1), err
-			}
-		}
+	}
+	if w.left == 0 {
+		return int(frames), io.EOF
 	}
 	return int(frames), nil
 }

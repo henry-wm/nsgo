@@ -120,6 +120,7 @@ var layers = []struct {
 	{"audio", []string{"core", "internal/audiosession"}},
 	{"audio/stream", []string{"audio"}},
 	{"audio/sequence", nil},
+	{"audio/sequence/codec", []string{"audio/sequence"}},
 	// Gamepads reach GameController on Apple (with objcblock), XInput on Windows, evdev on Linux, navigator.getGamepads on the web, and the driver's bridge on Android and nsgotest.
 	{"gamepad", []string{"core", "internal/driver", "internal/platform/objcblock"}},
 	// Apps calling Apple frameworks NSGo does not wrap get the backends' own block bridge, main-thread queue and autorelease pools, forwarded rather than copied.
