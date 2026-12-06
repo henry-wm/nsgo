@@ -12,7 +12,9 @@ import (
 var ErrAudioOutputUnsupported = driver.ErrAudioOutputUnsupported
 
 // AudioOutputRoute is the core's part of audio.OutputRoute.
-type AudioOutputRoute = driver.AudioOutputRoute
+type AudioOutputRoute struct {
+	ID, Name string
+}
 
 // AudioOutputConfig is the core's part of audio.OutputConfig.
 type AudioOutputConfig struct {
@@ -68,7 +70,8 @@ func (cx *Scope) NewAudioOutput(conf AudioOutputConfig) (*AudioOutput, error) {
 	var reportRoute func(driver.AudioOutputRoute)
 	if conf.OnRouteChange != nil {
 		var previous AudioOutputRoute // accessed only on the engine goroutine
-		reportRoute = func(route driver.AudioOutputRoute) {
+		reportRoute = func(native driver.AudioOutputRoute) {
+			route := AudioOutputRoute(native)
 			owner.Post(func() {
 				if o.closed.Load() || route.ID == "" || route == previous {
 					return
