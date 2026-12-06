@@ -44,6 +44,8 @@ audio.LoadSound(cx, audio.Source{URI: "asset:sounds/click.wav"}, func(click *aud
 
 `audio/sequence` 为同一个 `audio.Output` 准备当前曲目和下一首的立体声 PCM。将 `OutputConfig.Render` 设为 `Mixer.Render`，通过 `Mixer.Set` 选择无缝接续或指定交叉淡化帧数。对照 `Track.EnteredFrame` 和 `Output.Position()` 更新当前曲目。`sequence.WAV` 可从可寻址的 WAV 读取器创建音源。
 
+用 `sequence.ReplayGain` 计算每轨的增益，通过 `Mixer.SetEqualizer` 设置十段均衡器，用 `Mixer.SetVolume` 改变输出音量。对照其返回的 `VolumeRamp.DoneFrame` 和 `Output.Position()`，在淡出到达设备后暂停播放。
+
 ## 选择麦克风
 
 `microphone.Devices()` 列出输入设备，`RecordOptions.Device` 指定从哪个录音。`WatchDevices` 监听设备连接：

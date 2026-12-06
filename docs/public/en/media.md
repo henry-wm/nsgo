@@ -44,6 +44,8 @@ By default a sound holds up to 5 seconds and 8 MiB, with 64 sounds and 32 overla
 
 `audio/sequence` prepares the current and next stereo PCM tracks for one `audio.Output`. Set `OutputConfig.Render` to `Mixer.Render` and use `Mixer.Set` to choose gapless playback or a crossfade in frames. Use `Track.EnteredFrame` with `Output.Position()` to update the current track. `sequence.WAV` makes a source from a seekable WAV reader.
 
+Set per-track gain with `sequence.ReplayGain`, configure a ten-band equalizer with `Mixer.SetEqualizer`, and change the output level with `Mixer.SetVolume`. Use its `VolumeRamp.DoneFrame` and `Output.Position()` to time a pause after fading the sound down.
+
 ## Choosing a microphone
 
 `microphone.Devices()` lists inputs, and `RecordOptions.Device` records from one. `WatchDevices` hears connections:
