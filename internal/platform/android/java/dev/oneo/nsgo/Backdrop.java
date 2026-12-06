@@ -73,7 +73,7 @@ final class Backdrop {
         return null;
     }
 
-    /** Releases transient backdrop state held by state. */
+    /** Drops the source state inherited from its ancestors. */
     static void release(Object state) {
         if (Build.VERSION.SDK_INT >= 31 && state != null) {
             Api31.release(state);

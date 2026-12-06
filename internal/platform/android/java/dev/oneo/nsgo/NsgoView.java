@@ -637,13 +637,13 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         }
     }
 
-    /** Releases the render nodes n's views keep for backdrop filters. */
+    /** Releases the backdrop state n's views keep. */
     private void releaseBackdrops(Node n) {
         Backdrop.release(backdropStateOf(n.view));
         if (n.children != null && n.children != n.view) Backdrop.release(backdropStateOf(n.children));
     }
 
-    /** Releases every render node kept for backdrop filters, as the view lets its tree go. */
+    /** Releases all backdrop state, as the view lets its tree go. */
     private void releaseAllBackdrops() {
         backdropNodes.clear();
         backdropAncestors.clear();
