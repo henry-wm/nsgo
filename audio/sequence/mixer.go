@@ -14,7 +14,9 @@ type playlist struct {
 // audio.Output. Its zero value is ready to use. Set may run concurrently with
 // Render. The output must be paused when calling ResetClock.
 type Mixer struct {
-	plan atomic.Pointer[playlist]
+	plan      atomic.Pointer[playlist]
+	equalizer atomic.Pointer[Equalizer]
+	volume    atomic.Pointer[VolumeRamp]
 
 	applied *playlist
 	current *Track
@@ -23,6 +25,22 @@ type Mixer struct {
 	last    int64
 	fade    int64
 	faded   int64
+	effects effects
+}
+
+// SetEqualizer replaces the output's equalizer. Nil bypasses it.
+func (m *Mixer) SetEqualizer(eq *Equalizer) { m.equalizer.Store(eq) }
+
+// SetVolume targets a level between zero and one, reached over frames of the
+// output. Zero frames changes it on the next rendered frame. A later call
+// replaces a ramp that is still in progress.
+func (m *Mixer) SetVolume(gain float64, frames int64) *VolumeRamp {
+	if math.IsNaN(gain) {
+		gain = 1
+	}
+	ramp := &VolumeRamp{gain: min(1, max(0, gain)), frames: max(0, frames)}
+	m.volume.Store(ramp)
+	return ramp
 }
 
 // Set publishes a pair of tracks. Zero overlap joins them sample-contiguously
@@ -64,16 +82,19 @@ func (m *Mixer) apply(plan *playlist) {
 // supplies silence for an underrun. Those frames still count on its clock.
 func (m *Mixer) Render(out []float32) int {
 	m.apply(m.plan.Load())
+	m.effects.configure(m.equalizer.Load(), m.volume.Load())
 	n := len(out) / 2
 	defer func() { m.frame += int64(n) }()
 	for i := range n {
+		frame := m.frame + int64(i) + 1
 		if !m.ready() {
+			m.effects.advance(frame, int64(n-i))
 			return i
 		}
-		frame := m.frame + int64(i) + 1
 		m.current.entered.CompareAndSwap(0, frame)
 		left, right := m.mix()
-		out[2*i], out[2*i+1] = limitSample(left), limitSample(right)
+		m.effects.advance(frame, 1)
+		out[2*i], out[2*i+1] = m.effects.channel(left, 0), m.effects.channel(right, 1)
 		m.last = frame
 	}
 	return n
