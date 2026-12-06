@@ -17,6 +17,8 @@ const (
 	MP3 Format = iota + 1
 	FLAC
 	Vorbis // Ogg Vorbis
+	AAC    // AAC-LC in ADTS
+	M4A    // AAC-LC in MPEG-4
 )
 
 // Open probes a seekable mono or stereo track and returns a source of
@@ -36,6 +38,10 @@ func Open(ctx context.Context, format Format, open func(context.Context) (io.Rea
 		decode = openFLAC
 	case Vorbis:
 		decode = openVorbis
+	case AAC:
+		decode = openAAC
+	case M4A:
+		decode = openM4A
 	default:
 		return sequence.Source{}, errors.New("audio codec: unknown format")
 	}

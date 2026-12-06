@@ -4,9 +4,11 @@ go 1.27.4
 
 require (
 	cloud.google.com/go/compute/metadata v0.10.0
+	github.com/Eyevinn/mp4ff v0.64.0
 	github.com/MoeForge/moejs v0.1.1
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/andybalholm/brotli v1.3.0
+	github.com/arabian9ts/aac-go v0.1.0
 	github.com/clipperhouse/displaywidth v0.11.0
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/ebitengine/purego v0.11.3

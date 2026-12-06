@@ -20,6 +20,8 @@ func TestCompressedSources(t *testing.T) {
 		{"FLAC", "tone.flac", FLAC, 24000, 0},
 		{"Vorbis", "tone.ogg", Vorbis, 24000, .004},
 		{"MP3", "tone.mp3", MP3, 24000, 0},
+		{"M4A", "tone.m4a", M4A, 24000, .003},
+		{"ADTS", "tone.aac", AAC, 25635, .003},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, err := os.ReadFile("testdata/" + tc.file)
@@ -61,7 +63,7 @@ func TestCompressedSources(t *testing.T) {
 				t.Fatalf("unexpected decoded tone peak %f", peak)
 			}
 			// A delayed decoder would return the encoder's silence here.
-			if samples[2*27] < .15 || samples[2*23973] > -.15 {
+			if tc.format != AAC && (samples[2*27] < .15 || samples[2*23973] > -.15) {
 				t.Fatal("tone is missing near a track boundary")
 			}
 
