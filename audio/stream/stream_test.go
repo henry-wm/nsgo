@@ -27,13 +27,13 @@ func TestAuthenticatedHTTPRange(t *testing.T) {
 		http.ServeContent(w, r, "music.wav", time.Time{}, strings.NewReader("0123456789"))
 	}))
 	defer origin.Close()
-	headers := http.Header{"Authorization": {"Bearer fixture"}, "X-Stream-Id": {"track"}}
+	headers := map[string]string{"Authorization": "Bearer fixture", "X-Stream-Id": "track"}
 	input, err := Open(t.Context(), Source{URI: origin.URL + "/music.wav", Headers: headers})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer input.Close()
-	headers.Set("Authorization", "changed after Open")
+	headers["Authorization"] = "changed after Open"
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		t.Run(method, func(t *testing.T) {
 			r := request(t, method, input.Source.URI, http.Header{"Range": {"bytes=2-4"}, "If-Range": {`"version"`}})
@@ -83,8 +83,8 @@ func TestHeadersStopAtOriginBoundary(t *testing.T) {
 	}))
 	defer independent.Close()
 	independentOriginURL.Store(&independent.URL)
-	input, err := Open(t.Context(), Source{URI: origin.URL + "/start?key=fixture", Headers: http.Header{
-		"Authorization": {"Bearer fixture"}, "X-Stream-Key": {"secret"}, "Cookie": {"token=fixture"},
+	input, err := Open(t.Context(), Source{URI: origin.URL + "/start?key=fixture", Headers: map[string]string{
+		"Authorization": "Bearer fixture", "X-Stream-Key": "secret", "Cookie": "token=fixture",
 	}})
 	if err != nil {
 		t.Fatal(err)

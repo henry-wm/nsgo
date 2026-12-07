@@ -136,7 +136,7 @@ The Apple backends read sounds through `imageload`. All backends use native deco
 
 ## Streamed sources
 
-`audio/stream.Open` gives a native player a URI for an authenticated HTTP resource or a seekable reader supplied by the app. It listens on an ephemeral loopback port and accepts GET and HEAD for one private path. The HTTP path forwards byte ranges and drops supplied headers after an off-origin redirect. The reader path opens a fresh reader for each request and serves its ranges without buffering the whole source. Canceling the input context or closing it stops the listener and cancels outstanding reads. The optional package keeps the HTTP bridge out of native URI and byte playback. Android apps using it enable `android.loopback_cleartext`.
+`audio/stream.Open` gives a native player a URI for an authenticated HTTP resource or a seekable reader supplied by the app. It listens on an ephemeral loopback port and accepts GET and HEAD for one private path. The HTTP path forwards byte ranges and drops supplied headers after an off-origin redirect. The reader path opens a fresh reader for each request and serves its ranges without buffering the whole source. Canceling the input context or closing it stops the listener and cancels outstanding reads. The optional package keeps the HTTP bridge out of native URI and byte playback. Android apps using it enable `android.loopback_cleartext`. The web and mini programs return `ErrUnsupported`, as Go's network there is an in-process fake the browser cannot reach.
 
 ## Pull PCM output
 

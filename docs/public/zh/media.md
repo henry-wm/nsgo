@@ -28,7 +28,7 @@ audio.LoadSound(cx, audio.Source{URI: "asset:sounds/click.wav"}, func(click *aud
 
 ### 带鉴权或可寻址的音源
 
-原生平台可用 `github.com/nsgo-dev/nsgo/audio/stream` 的 `stream.Open`，把返回的 `Input.Source` 传给 `audio.NewPlayer`。传入带 `Headers` 的 HTTP `URI`，或提供每次请求都新打开可寻址读取器的 `OpenReader`。使用读取器时，让 `Name` 带上音频扩展名，并让读取操作响应上下文取消。播放器关闭后关闭输入，也可取消其上下文。Android 需启用 `android.loopback_cleartext: true`。
+原生平台可用 `github.com/nsgo-dev/nsgo/audio/stream` 的 `stream.Open`，把返回的 `Input.Source` 传给 `audio.NewPlayer`。传入带 `Headers` 的 HTTP `URI`，或提供每次请求都新打开可寻址读取器的 `OpenReader`。使用读取器时，让 `Name` 带上音频扩展名，并让读取操作响应上下文取消。播放器关闭后关闭输入，也可取消其上下文。Android 需启用 `android.loopback_cleartext: true`。Web 和小程序返回 `stream.ErrUnsupported`。
 
 ## 循环播放
 

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -19,13 +20,14 @@ import (
 	"github.com/nsgo-dev/nsgo/audio"
 )
 
-// Source describes a stream. Use URI for remote HTTP media or OpenReader for
-// application-owned data. The reader must support SeekEnd and be safe to open
-// anew for each request. It should unblock reads when its context is canceled.
-// Name supplies a file extension for decoder selection when the URI has none.
+// Source describes a stream. Use URI for remote HTTP media, with Headers sent
+// on each request to its origin, or OpenReader for application-owned data. A
+// reader is opened anew for each request and should unblock reads when its
+// context is canceled. Name supplies a file extension for decoder selection
+// when the URI has none.
 type Source struct {
 	URI        string
-	Headers    http.Header
+	Headers    map[string]string
 	Name       string
 	OpenReader func(context.Context) (io.ReadSeekCloser, error)
 }
@@ -44,12 +46,20 @@ func (input *Input) Close() {
 	}
 }
 
+// ErrUnsupported reports a target whose players cannot reach a loopback
+// listener: the web and mini programs.
+var ErrUnsupported = errors.New("audio stream: unsupported on this target")
+
 // Open prepares a loopback-only input for audio.NewPlayer. A native player
 // can read the resource as it plays, including through byte ranges. Android
 // standalone apps enable android.loopback_cleartext to accept the local URI.
 func Open(ctx context.Context, source Source) (*Input, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	// Go's js and wasip1 networks are in-process fakes no browser player reaches.
+	if runtime.GOOS == "js" || runtime.GOOS == "wasip1" {
+		return nil, ErrUnsupported
 	}
 	handler, name, err := source.handler()
 	if err != nil {
@@ -149,15 +159,13 @@ var transport = &http.Transport{
 	MaxIdleConns:          16,
 }
 
-func remoteInput(remote *url.URL, supplied http.Header) http.HandlerFunc {
+func remoteInput(remote *url.URL, supplied map[string]string) http.HandlerFunc {
 	headers := make(http.Header)
-	for k, values := range supplied {
+	for k, v := range supplied {
 		switch http.CanonicalHeaderKey(k) {
 		case "Connection", "Content-Length", "Host", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding", "Upgrade", "Range", "If-Range", "Accept-Encoding":
 		default:
-			for _, v := range values {
-				headers.Add(k, v)
-			}
+			headers.Set(k, v)
 		}
 	}
 	client := &http.Client{Transport: transport, CheckRedirect: func(req *http.Request, via []*http.Request) error {
