@@ -89,6 +89,10 @@ func TestWindowsPublishesAndClearsNowPlaying(t *testing.T) {
 		if failed(n.timeline.call(smtcTimelinePosition-1, uintptr(unsafe.Pointer(&position)))) || position != 100_000_000 {
 			t.Errorf("native timeline position = %d ticks, want 100000000", position)
 		}
+		var rate float64
+		if failed(n.timelineAPI.call(smtcSetRate-1, uintptr(unsafe.Pointer(&rate)))) || rate != 0 {
+			t.Errorf("native playback rate = %v while paused, want 0", rate)
+		}
 		w.postMediaCommand(n, driver.MediaCommand{Kind: driver.MediaSeek, Position: 13 * time.Second})
 	})
 	select {

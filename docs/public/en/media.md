@@ -58,7 +58,7 @@ Only macOS lists inputs so far; elsewhere the default records.
 
 ## Now Playing
 
-`cx.SetNowPlaying` shows the current track in macOS's Control Center and Windows's system media controls, with its title, artwork, position and rate. Register `cx.OnMediaCommand` to handle the controls your app publishes, and call `cx.ClearNowPlaying()` to remove the session. `cx.Env().CanShowNowPlaying()` reports support.
+`cx.SetNowPlaying` shows the current track in macOS's Control Center, Windows's system media controls and Android's media controls, with its title, artwork, position and rate. Register `cx.OnMediaCommand` to handle the controls your app publishes, and call `cx.ClearNowPlaying()` to remove the session. `cx.Env().CanShowNowPlaying()` reports support.
 
 ## Speech recognition
 

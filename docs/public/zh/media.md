@@ -58,7 +58,7 @@ cx.Cleanup(stop)
 
 ## 正在播放
 
-`cx.SetNowPlaying` 在 macOS 控制中心和 Windows 系统媒体控件中显示当前曲目的标题、封面、进度和速度。用 `cx.OnMediaCommand` 处理应用发布的媒体命令，用 `cx.ClearNowPlaying()` 移除会话。`cx.Env().CanShowNowPlaying()` 报告平台是否支持。
+`cx.SetNowPlaying` 在 macOS 控制中心、Windows 系统媒体控件和 Android 媒体控件中显示当前曲目的标题、封面、进度和速度。用 `cx.OnMediaCommand` 处理应用发布的媒体命令，用 `cx.ClearNowPlaying()` 移除会话。`cx.Env().CanShowNowPlaying()` 报告平台是否支持。
 
 ## 语音识别
 

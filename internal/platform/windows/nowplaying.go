@@ -21,7 +21,7 @@ import (
 // in Microsoft's Windows SDK metadata. The two event IIDs are the WinRT
 // TypedEventHandler IIDs parameterized by the controls and each event's args.
 var (
-	iidSMTCInterop   = parseGUID("ddb0472d-c911-4a1f-86d9-dc3d71a95b5b")
+	iidSMTCInterop   = parseGUID("ddb0472d-c911-4a1f-86d9-dc3d71a95f5a")
 	iidSMTC          = parseGUID("99fa3ff4-1742-42a6-902e-087d41f965ec")
 	iidSMTC2         = parseGUID("ea98d2f6-7f3c-4af2-a586-72889808efb1")
 	iidSMTCButton    = parseGUID("0557e996-7b23-5bae-aa81-ea0d671143a4")
@@ -217,9 +217,7 @@ func (n *windowNowPlaying) publishTimeline(update *driver.NowPlayingUpdate, now 
 	if n.timeline == nil {
 		return
 	}
-	if rate := update.Info.Rate; rate != 0 {
-		n.timelineAPI.callDouble(smtcSetRate, float64(rate))
-	}
+	n.timelineAPI.callDouble(smtcSetRate, float64(update.Info.Rate))
 	end := uint64(update.Info.Duration / (100 * time.Nanosecond))
 	position := uint64(smtcPosition(update, now) / (100 * time.Nanosecond))
 	minimum, maximum := position, position
