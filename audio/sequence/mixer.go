@@ -26,8 +26,8 @@ type Mixer struct {
 }
 
 // Set publishes a pair of tracks. Zero overlap joins them sample-contiguously
-// when the next track is ready. A positive overlap is measured in frames and
-// begins once the next track is available within the overlap window, even when
+// when the next track is ready. A positive overlap is measured in frames, is
+// capped at half of each track's length when known, and begins once the next track is available within the overlap window, even when
 // the overlap exceeds BufferFrames; if the next reader stalls mid-fade, the
 // current track continues until more samples arrive. A current track with
 // Source.Frames == 0 silently turns a crossfade into a gapless join. The caller

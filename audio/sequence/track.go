@@ -103,7 +103,8 @@ func (t *Track) Err() error {
 func (t *Track) EnteredFrame() int64 { return t.entered.Load() }
 
 // EndFrame returns the last output frame belonging to this track as the
-// current item, or zero while its tail has not reached the renderer.
+// current item, or zero while its tail has not reached the renderer. It stays
+// zero for a track that Mixer.Set replaced before it ended.
 func (t *Track) EndFrame() int64 { return t.left.Load() }
 
 func (t *Track) read(ctx context.Context, source Source) {
