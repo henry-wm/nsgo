@@ -25,6 +25,7 @@ Use `ReadClipboardItems` and `WriteClipboardItems` to save and restore native cl
 
 ## Using them well
 
+- Set `base.Select.Placement` to a side such as `core.PlaceBottom` to anchor the popup beside the trigger. The default aligns the selected row over the trigger.
 - Give a text attachment's span `Content` for selections to copy in its place; empty content omits it ([text](https://nsgo.dev/docs/text.md#runs-and-links)).
 - Set `core.View.ScrollTarget` to a reactive `func() *core.Ref` returning a `core.Scroll` or `core.List` ref when a floating sibling view must stay pressable while handing scrolls to that scroll view. On iOS it hands vertical touch drags to vertical scroll views ([scroll](https://nsgo.dev/docs/ui/scroll.md)).
 - For terminal rendering, `Options.CursorBlink` enables the default blink and `Terminal.SetCursorBlink` toggles it on a running terminal; programs may override it.

@@ -7,8 +7,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// Select picks one value from a list it opens under its trigger, the
-// selected item over the trigger, or as a sheet as Presentation says.
+// Select picks one value from a list it opens at its trigger or as a
+// sheet, according to Presentation.
 // Value makes the value controlled, nil for none, with its own
 // from DefaultValue otherwise. The list has no look: the app styles each
 // part, a row's Focused style following the highlight, its Selected style
@@ -39,7 +39,9 @@ type Select struct {
 
 	// Presentation is a popup at the trigger, or a sheet.
 	Presentation Presentation
-	Placement    core.Placement
+	// Placement sets the popup's preferred side. PlaceDefault aligns the
+	// selected row over the trigger when there is one.
+	Placement core.Placement
 	// Align lines the list up with its trigger, at its start when 0.
 	Align          core.Align
 	Offset, Margin core.Points
@@ -257,6 +259,10 @@ func (s Select) Render(cx *core.Scope) core.Node {
 				s.OnClose()
 			}
 		}}
+	var cover *dropdownCover
+	if s.Presentation == PresentPopup && s.Placement == core.PlaceDefault {
+		cover = newDropdownCover(cx)
+	}
 	list := listParts{
 		frame: dropdownFrame{presentation: s.Presentation, placement: s.Placement, align: cmpAlign(s.Align), offset: s.Offset, margin: s.Margin,
 			popup:    parts.Of(s.PopupClass, s.PopupStyle, s.PopupStyleFunc),
@@ -267,7 +273,7 @@ func (s Select) Render(cx *core.Scope) core.Node {
 		item:   parts.Of(s.ItemClass, s.ItemStyle, s.ItemStyleFunc),
 		group:  parts.Of(s.GroupClass, s.GroupStyle, s.GroupStyleFunc),
 		search: &listSearch{class: s.SearchClass, style: s.SearchStyle, placeholder: s.SearchPlaceholder, placeholderFunc: s.SearchPlaceholderFunc, label: s.SearchLabel, labelFunc: s.SearchLabelFunc, field: s.SearchField},
-		cover:  newDropdownCover(cx), renderItem: s.RenderItem, renderGroup: s.RenderGroup, empty: s.Empty}
+		cover:  cover, renderItem: s.RenderItem, renderGroup: s.RenderGroup, empty: s.Empty}
 	measure := func() {
 		if b, ok := anchor.ContentBounds(); ok {
 			width.Set(b.Size.Width)

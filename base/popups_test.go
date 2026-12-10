@@ -367,6 +367,52 @@ func TestSelectKeysOnADesktop(t *testing.T) {
 	}
 }
 
+func TestSelectPopupPlacementWithSelectedItem(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement core.Placement
+	}{
+		{"default", core.PlaceDefault},
+		{"bottom", core.PlaceBottom},
+		{"top", core.PlaceTop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const offset = 6
+			app := nsgotest.Start(t, func(*core.Scope) core.Node {
+				return core.View{Style: core.Style{Padding: core.All(120), AlignItems: core.AlignStart}, Children: []core.Node{
+					base.Select{Items: fruit, DefaultValue: "plum", TestID: "select",
+						Placement: tc.placement, Offset: offset,
+						Trigger:   core.View{Style: core.Style{Width: core.Pt(100), Height: core.Pt(30)}},
+						ItemStyle: core.Style{Height: core.Pt(30)}},
+				}}
+			}, nsgotest.Size(400, 400))
+			app.Press("id:select")
+
+			trigger := app.Find("id:select").Bounds()
+			popup := app.Find("role:listbox").Parent.Bounds()
+			selected := app.Find("role:option Plum")
+			if !selected.Props.Selected {
+				t.Fatal("Plum is no longer selected")
+			}
+			row := selected.Bounds()
+			switch tc.placement {
+			case core.PlaceDefault:
+				if row.Origin.Y+row.Size.Height/2 != trigger.Origin.Y+trigger.Size.Height/2 {
+					t.Fatalf("selected row %v is not centered on trigger %v", row, trigger)
+				}
+			case core.PlaceBottom:
+				if popup.Origin.Y != trigger.Origin.Y+trigger.Size.Height+offset {
+					t.Fatalf("popup %v is not below trigger %v with offset %d", popup, trigger, offset)
+				}
+			case core.PlaceTop:
+				if popup.Origin.Y+popup.Size.Height != trigger.Origin.Y-offset {
+					t.Fatalf("popup %v is not above trigger %v with offset %d", popup, trigger, offset)
+				}
+			}
+		})
+	}
+}
+
 // A menu's trigger joins the toolbar around it, and with one of the bar's
 // menus open the pointer over another moves there.
 func TestMenusInAToolbar(t *testing.T) {

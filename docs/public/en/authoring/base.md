@@ -116,6 +116,8 @@ base.Select{
 }
 ```
 
+By default, the popup aligns the selected row over the trigger. Set `Placement: core.PlaceBottom` to prefer opening below the trigger. The popup can flip above it when space is limited.
+
 Items with the same `Group` share a header; `SearchField` adds search; `Cleanable` adds a clear button.
 
 ## Tabs
