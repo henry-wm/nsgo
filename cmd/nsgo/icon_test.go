@@ -584,7 +584,7 @@ func TestLinuxDesktopEntryCategories(t *testing.T) {
 
 func TestAndroidIconLayerColors(t *testing.T) {
 	for value, want := range map[string]color.NRGBA{"#123456": {0x12, 0x34, 0x56, 0xff}, "#12345678": {0x12, 0x34, 0x56, 0x78}} {
-		img, err := androidIconLayer(value)
+		img, err := androidIconLayer("icon.android.background", value)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -593,9 +593,27 @@ func TestAndroidIconLayerColors(t *testing.T) {
 		}
 	}
 	for _, value := range []string{"#12345", "#1234567", "#12345g", "#"} {
-		if _, err := androidIconLayer(value); err == nil {
-			t.Errorf("%s is a color", value)
+		if _, err := androidIconLayer("dev.icon.android.background", value); err == nil || !strings.HasPrefix(err.Error(), "dev.icon.android.background:") {
+			t.Errorf("%s: got err %v, want dev.icon.android.background prefix", value, err)
 		}
+	}
+
+	fg := filepath.Join(t.TempDir(), "fg.png")
+	file, err := os.Create(fg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(file, testIcon(64)); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := &project{}
+	p.Dev.Icon.Android = &androidIcon{Foreground: fg, Background: "#zz"}
+	p.useDevIcons()
+	if _, _, err := p.androidAdaptiveIcon(); err == nil || !strings.HasPrefix(err.Error(), "dev.icon.android.background:") {
+		t.Errorf("androidAdaptiveIcon() err = %v, want dev.icon.android.background prefix", err)
 	}
 }
 

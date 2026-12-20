@@ -1475,7 +1475,7 @@ func (c *Config) resolveIconSet(set *Icons, key, suffix string) error {
 		if strings.HasPrefix(set.Android.Background, "#") {
 			rgba, err := hex.DecodeString(set.Android.Background[1:])
 			if err != nil || len(rgba) != 3 && len(rgba) != 4 {
-				return fmt.Errorf("icon.android.background: %q is not a #RRGGBB or #RRGGBBAA color", set.Android.Background)
+				return fmt.Errorf("%s.android.background: %q is not a #RRGGBB or #RRGGBBAA color", key, set.Android.Background)
 			}
 		} else {
 			resolved := c.Resolve(set.Android.Background)

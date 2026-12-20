@@ -84,20 +84,29 @@ func (p *project) androidIconImage() (image.Image, error) {
 // adaptiveLayerSize is an adaptive icon layer's side in pixels: 108 dp at xxxhdpi, where the table puts the layers.
 const adaptiveLayerSize = 432
 
+// androidIconKey returns the nsgo.yaml key for the active Android icon set.
+func (p *project) androidIconKey() string {
+	if p.Dev.Icon.Android != nil && p.Icon.Android == p.Dev.Icon.Android {
+		return "dev.icon"
+	}
+	return "icon"
+}
+
 // androidAdaptiveIcon decodes icon.android's layers, nil when it has none, and returns with them the legacy icon they make, the foreground over the background within the 72 dp a launcher shows of them, for an app without icon.png.
 func (p *project) androidAdaptiveIcon() (*apk.AdaptiveIcon, image.Image, error) {
 	if p.Icon.Android == nil || (p.Icon.Android.PNG != "" && p.Icon.Android.Foreground == "" && p.Icon.Android.Background == "" && p.Icon.Android.Monochrome == "") {
 		return nil, nil, nil
 	}
+	key := p.androidIconKey()
 	a := p.Icon.Android
 	if a.Foreground == "" || a.Background == "" {
-		return nil, nil, errors.New("icon.android needs foreground and background")
+		return nil, nil, fmt.Errorf("%s.android needs foreground and background", key)
 	}
 	foreground, err := readSquareIcon(a.Foreground)
 	if err != nil {
 		return nil, nil, err
 	}
-	background, err := androidIconLayer(a.Background)
+	background, err := androidIconLayer(key+".android.background", a.Background)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,13 +127,13 @@ func (p *project) androidAdaptiveIcon() (*apk.AdaptiveIcon, image.Image, error) 
 }
 
 // androidIconLayer decodes an adaptive icon layer: a square PNG, or a #RRGGBB or #RRGGBBAA color as a one-pixel image.
-func androidIconLayer(value string) (image.Image, error) {
+func androidIconLayer(field, value string) (image.Image, error) {
 	if !strings.HasPrefix(value, "#") {
 		return readSquareIcon(value)
 	}
 	rgba, err := hex.DecodeString(value[1:])
 	if err != nil || len(rgba) != 3 && len(rgba) != 4 {
-		return nil, fmt.Errorf("icon.android.background: %q is not a #RRGGBB or #RRGGBBAA color", value)
+		return nil, fmt.Errorf("%s: %q is not a #RRGGBB or #RRGGBBAA color", field, value)
 	}
 	c := color.NRGBA{R: rgba[0], G: rgba[1], B: rgba[2], A: 255}
 	if len(rgba) == 4 {

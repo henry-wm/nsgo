@@ -1438,3 +1438,41 @@ licenses:
 		})
 	}
 }
+
+func TestAndroidIconBackgroundColorErrorNamesKey(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "fg.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			name: "icon",
+			yaml: "name: Demo\nicon:\n  android:\n    foreground: assets/fg.png\n    background: \"#zz\"\n",
+			want: "icon.android.background:",
+		},
+		{
+			name: "dev.icon",
+			yaml: "name: Demo\ndev:\n  icon:\n    android:\n      foreground: assets/fg.png\n      background: \"#zz\"\n",
+			want: "dev.icon.android.background:",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeYAML(t, dir, tc.yaml)
+			_, err := project.Load(dir)
+			if err == nil {
+				t.Fatalf("Load succeeded, want error containing %q", tc.want)
+			}
+			if !strings.HasPrefix(err.Error(), "nsgo.yaml: "+tc.want) {
+				t.Fatalf("Load error = %q, want prefix %q", err.Error(), "nsgo.yaml: "+tc.want)
+			}
+		})
+	}
+}
