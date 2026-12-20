@@ -240,6 +240,14 @@ func TestTypography(t *testing.T) {
 	want(t, "text-sm/6", [2]any{s.FontSize, s.LineHeight}, [2]any{Points(14), Points(24)})
 	want(t, "font-mono", s.FontFamily, "monospace")
 	want(t, "truncate", styled(t, "truncate").NumberOfLines, 1)
+	want(t, "indent-4", styled(t, "indent-4").TextIndent, 16)
+	want(t, "indent-px", styled(t, "indent-px").TextIndent, 1)
+	want(t, "indent-0", styled(t, "indent-0").TextIndent, 0)
+	want(t, "indent-[12px]", styled(t, "indent-[12px]").TextIndent, 12)
+	want(t, "indent-[1.5rem]", styled(t, "indent-[1.5rem]").TextIndent, 24)
+	env := twEnv()
+	env.theme = &Theme{Tokens: map[string]string{"para-indent": "14px"}}
+	want(t, "indent-(--para-indent)", styled(t, "indent-(--para-indent)", env).TextIndent, 14)
 }
 
 func TestShadowsAndRings(t *testing.T) {
@@ -653,7 +661,7 @@ func TestClassesWithoutANativeMeaningAreUnknown(t *testing.T) {
 	allUnknown("transform-3d order-1 order-first -order-2 order-[3] select-all border-double outline-double")
 	allUnknown("min-w-fit min-h-max max-w-min max-h-fit")
 	allUnknown("snap-x snap-center scroll-smooth scroll-mt-4 scroll-px-2 overscroll-none touch-none isolate md:snap-x scroll-anything")
-	allUnknown("-gap-4 -gap-x-2 -space-x-1/2 -w-4 -h-2 -size-4 -min-w-0 -max-w-sm -basis-4 -flex-1 -grow -opacity-50 -text-lg -text-red-500 -bg-red-500 -rounded-lg -border-2 -blur-sm -p-4 -px-2 -leading-6 -shadow-md -ring-2 -from-red-500 -perspective-near -duration-100")
+	allUnknown("-gap-4 -gap-x-2 -space-x-1/2 -w-4 -h-2 -size-4 -min-w-0 -max-w-sm -basis-4 -flex-1 -grow -opacity-50 -text-lg -text-red-500 -bg-red-500 -rounded-lg -border-2 -blur-sm -p-4 -px-2 -leading-6 -indent-4 indent-[-4px] -shadow-md -ring-2 -from-red-500 -perspective-near -duration-100")
 	allUnknown("p-1/2 p-full px-1/3 m-full m-1/2 -m-full mt-1/4 gap-1/2 gap-full gap-x-full space-y-1/2")
 	allUnknown("z-1.5 z-[1.5] -z-auto inset-shadow")
 	for _, known := range []string{

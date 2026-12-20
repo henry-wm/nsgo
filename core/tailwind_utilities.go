@@ -654,6 +654,20 @@ func initUtilityFamilies() {
 		{"text-", false, (*tailwindTheme).textDecl},
 		{"leading-", false, (*tailwindTheme).leadingDecl},
 		{"tracking-", true, (*tailwindTheme).trackingDecl},
+		{"indent-", false, func(t *tailwindTheme, v string, _ bool) (classDecl, bool) {
+			if name, ok := token(v); ok {
+				return func(s *Style, _ *classProps, env *classEnv) {
+					if p, ok := t.tokenLength(env, name); ok && p >= 0 {
+						s.TextIndent = p
+					}
+				}, true
+			}
+			p, ok := t.spacingValue(v)
+			if !ok {
+				return nil, false
+			}
+			return set1(func(s *Style) { s.TextIndent = p }), false
+		}},
 		{"line-clamp-", false, func(t *tailwindTheme, v string, _ bool) (classDecl, bool) {
 			n, ok := integer(v)
 			if !ok || n < 0 {
