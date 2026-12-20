@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	buildtargets "github.com/nsgo-dev/nsgo/targets"
 )
 
 // The minigame_<platform> targets write a mini game project for WeChat or Douyin: game.js and the runtime (minigame/, embedded here, beside the mini programs' shared nsgo/ files), the app's module brotli compressed in a subpackage of its own, as WXWebAssembly and TTWebAssembly load only files of the code package, and the files the developer tool reads. A mini game has no pages and no render layer: the module paints every view onto the game's screen canvas (internal/platform/miniprogram, tagged nsgominigame).
@@ -29,18 +31,21 @@ type miniGamePlatform struct {
 	tool, download string
 	// subpackagesKey is the key game.json declares subpackages under.
 	subpackagesKey string
-	// mainLimit is the most the main package may hold, totalLimit every package together, subpackageLimit one ordinary subpackage (0 for no limit of its own).
-	mainLimit, totalLimit, subpackageLimit int64
 }
 
-// The limits, as the platforms documented them on 2026-12-03: WeChat's subpackage guide (https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html: main package 4 MB, all packages 30 MB, an ordinary subpackage unlimited, declared under game.json's subpackages) and Douyin's development guide (https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game: main package 4 MB, a subpackage 20 MB, the whole game 20 MB) and subpackage guide (https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/subpackages/basic: declared under game.json's subPackages, in camel case).
+// WeChat declares subpackages under game.json's subpackages and Douyin under subPackages in camel case (see targets.MiniGameLimits for their size limits).
 var miniGamePlatforms = []miniGamePlatform{
 	{name: "wechat", title: "WeChat", project: "project.config.json", tourist: "touristappid",
 		tool: "/Applications/wechatwebdevtools.app", download: "https://developers.weixin.qq.com/minigame/dev/devtools/download.html",
-		subpackagesKey: "subpackages", mainLimit: 4 << 20, totalLimit: 30 << 20},
+		subpackagesKey: "subpackages"},
 	{name: "douyin", title: "Douyin", project: "project.config.json",
 		tool: "/Applications/抖音开发者工具.app", download: "https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-tools/developer-instrument-update-and-download",
-		subpackagesKey: "subPackages", mainLimit: 4 << 20, totalLimit: 20 << 20, subpackageLimit: 20 << 20},
+		subpackagesKey: "subPackages"},
+}
+
+func (mg miniGamePlatform) limits() buildtargets.MiniGamePackageLimits {
+	limits, _ := buildtargets.MiniGameLimits(mg.name)
+	return limits
 }
 
 // miniGameTargets are the mini game targets' names.
@@ -118,7 +123,7 @@ func buildMiniGame(ctx context.Context, p *project, mg miniGamePlatform, dir str
 		if err != nil {
 			return err
 		}
-		limit := int(mg.subpackageLimit)
+		limit := int(mg.limits().Subpackage)
 		if limit > 0 {
 			limit -= 64 << 10
 		}
@@ -164,8 +169,9 @@ func buildMiniGame(ctx context.Context, p *project, mg miniGamePlatform, dir str
 
 // checkSizes refuses packages past mg's limits, naming the package, its size and the limit.
 func (mg miniGamePlatform) checkSizes(z packageSizes) error {
-	if z.main > mg.mainLimit {
-		msg := fmt.Sprintf("the main package is %s, past the %s a %s mini game's main package holds", formatSize(z.main), formatSize(mg.mainLimit), mg.title)
+	limits := mg.limits()
+	if z.main > limits.Main {
+		msg := fmt.Sprintf("the main package is %s, past the %s a %s mini game's main package holds", formatSize(z.main), formatSize(limits.Main), mg.title)
 		if len(z.biggest) == 0 {
 			return errors.New(msg)
 		}
@@ -175,10 +181,10 @@ func (mg miniGamePlatform) checkSizes(z packageSizes) error {
 		}
 		return fmt.Errorf("%s; its biggest resources are %s: move resources into subpackages with nsgo.yaml's minigame.subpackages, each a name and the resources it takes, preload: true for those the game shows first", msg, strings.Join(names, ", "))
 	}
-	if mg.subpackageLimit > 0 {
-		if z.module > mg.subpackageLimit {
+	if limits.Subpackage > 0 {
+		if z.module > limits.Subpackage {
 			return fmt.Errorf("the module's subpackage (%s) is %s, past the %s a %s mini game's subpackage holds; leave out what the game does not show on phones",
-				miniprogramSubpackage, formatSize(z.module), formatSize(mg.subpackageLimit), mg.title)
+				miniprogramSubpackage, formatSize(z.module), formatSize(limits.Subpackage), mg.title)
 		}
 		names := make([]string, 0, len(z.subpackages))
 		for name := range z.subpackages {
@@ -186,14 +192,14 @@ func (mg miniGamePlatform) checkSizes(z packageSizes) error {
 		}
 		slices.Sort(names)
 		for _, name := range names {
-			if n := z.subpackages[name]; n > mg.subpackageLimit {
-				return fmt.Errorf("subpackage %s is %s, past the %s a %s mini game's subpackage holds", name, formatSize(n), formatSize(mg.subpackageLimit), mg.title)
+			if n := z.subpackages[name]; n > limits.Subpackage {
+				return fmt.Errorf("subpackage %s is %s, past the %s a %s mini game's subpackage holds", name, formatSize(n), formatSize(limits.Subpackage), mg.title)
 			}
 		}
 	}
-	if total := z.total(); total > mg.totalLimit {
+	if total := z.total(); total > limits.Total {
 		return fmt.Errorf("the mini game is %s, past the %s a %s mini game holds in all its packages (the module is %s compressed)",
-			formatSize(total), formatSize(mg.totalLimit), mg.title, formatSize(z.module))
+			formatSize(total), formatSize(limits.Total), mg.title, formatSize(z.module))
 	}
 	return nil
 }
